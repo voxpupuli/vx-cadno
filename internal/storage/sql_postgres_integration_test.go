@@ -24,6 +24,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,6 +60,93 @@ func newPostgresBackend() *SQLBackend {
 	DeferCleanup(func() { _ = b.Close() })
 	return b
 }
+
+var _ = Describe("Postgres schema that has never been used", func() {
+	const (
+		schemaName   = "vx_cadno_never_used"
+		fallbackName = "vx_cadno_fallback"
+		roleName     = "vx_cadno_no_usage"
+	)
+	var admin *SQLBackend
+
+	// open returns an unprepared backend whose sessions have params set.
+	open := func(params map[string]string) *SQLBackend {
+		GinkgoHelper()
+		u, err := url.Parse(postgresDSNFromEnv())
+		Expect(err).NotTo(HaveOccurred())
+		q := u.Query()
+		for k, v := range params {
+			q.Set(k, v)
+		}
+		u.RawQuery = q.Encode()
+		b, err := NewSQLBackend(SQLConfig{Dialect: SQLPostgres, DSN: u.String()})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { _ = b.Close() })
+		return b
+	}
+
+	BeforeEach(func() {
+		admin = open(nil)
+		cleanUp := func() {
+			for _, stmt := range []string{
+				"DROP SCHEMA IF EXISTS " + schemaName + ", " + fallbackName + " CASCADE",
+				"DROP ROLE IF EXISTS " + roleName,
+			} {
+				_, err := admin.db.ExecContext(context.Background(), stmt)
+				Expect(err).NotTo(HaveOccurred(), stmt)
+			}
+		}
+		cleanUp()
+		DeferCleanup(cleanUp)
+		for _, stmt := range []string{
+			"CREATE SCHEMA " + schemaName,
+			"CREATE SCHEMA " + fallbackName,
+			"CREATE ROLE " + roleName,
+			"GRANT USAGE ON SCHEMA " + fallbackName + " TO " + roleName,
+		} {
+			_, err := admin.db.ExecContext(context.Background(), stmt)
+			Expect(err).NotTo(HaveOccurred(), stmt)
+		}
+	})
+
+	It("reads as empty until it is prepared, and reports a missing table after that", func() {
+		// A store in a schema this user can use, but has not asked for, is no
+		// reason to refuse.
+		Expect(open(map[string]string{"search_path": fallbackName}).EnsureReady(context.Background())).To(Succeed())
+
+		b := open(map[string]string{"search_path": schemaName})
+		expectReadsAsEmpty(b)
+
+		Expect(b.EnsureReady(context.Background())).To(Succeed())
+		_, err := b.db.ExecContext(context.Background(), "DROP TABLE puppet_ca_blobs")
+		Expect(err).NotTo(HaveOccurred())
+		expectReadsFail(b, "42P01")
+	})
+
+	// PostgreSQL gives this the same "does not exist" error as a new database, so
+	// without a check of its own an established store would read as an empty one.
+	DescribeTable("does not read as empty to a user with no rights on the store's schema",
+		func(searchPath string, wantUsable []string) {
+			owner := open(map[string]string{"search_path": schemaName})
+			Expect(owner.EnsureReady(context.Background())).To(Succeed())
+			Expect(owner.Put(context.Background(), KeyCACert, []byte("pem"), BlobPublic)).To(Succeed())
+
+			// Set by statement on the pool's one connection: the driver quotes a
+			// DSN's search_path as a single name, so it cannot carry a list.
+			b := open(map[string]string{"role": roleName})
+			b.db.SetMaxOpenConns(1)
+			_, err := b.db.ExecContext(context.Background(), "SET search_path TO "+searchPath)
+			Expect(err).NotTo(HaveOccurred())
+			var usable []string
+			Expect(b.db.NewRaw("SELECT UNNEST(CURRENT_SCHEMAS(false))").Scan(context.Background(), &usable)).To(Succeed())
+			Expect(usable).To(Equal(wantUsable))
+
+			expectReadsFail(b, "42P01")
+		},
+		Entry("when search_path names no other schema", schemaName, nil),
+		Entry("when search_path goes on to one the user can use", schemaName+", "+fallbackName, []string{fallbackName}),
+	)
+})
 
 var _ = Describe("Postgres PutGetDelete", func() {
 	It("puts, gets, overwrites, and deletes a blob", func() {

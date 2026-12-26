@@ -61,6 +61,30 @@ func newMySQLBackend() *SQLBackend {
 	return b
 }
 
+var _ = Describe("MySQL database that has never been used", func() {
+	It("reads as empty until it is prepared, and reports a missing table after that", func() {
+		ctx := context.Background()
+		// The test user has rights on this one database only, so empty it rather
+		// than create another. Every other spec prepares it again for itself.
+		dropTables := func(b *SQLBackend) {
+			GinkgoHelper()
+			_, err := b.db.ExecContext(ctx, "DROP TABLE IF EXISTS "+
+				"puppet_ca_blobs, puppet_ca_inventory, bun_migrations, bun_migration_locks")
+			Expect(err).NotTo(HaveOccurred())
+		}
+		dropTables(newMySQLBackend())
+
+		b, err := NewSQLBackend(SQLConfig{Dialect: SQLMySQL, DSN: mysqlDSNFromEnv()})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { _ = b.Close() })
+		expectReadsAsEmpty(b)
+
+		Expect(b.EnsureReady(ctx)).To(Succeed())
+		dropTables(b)
+		expectReadsFail(b, "Error 1146")
+	})
+})
+
 var _ = Describe("MySQL PutGetDelete", func() {
 	It("puts, gets, overwrites, and deletes a blob", func() {
 		b := newMySQLBackend()
