@@ -23,8 +23,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +56,7 @@ type processTree struct {
 
 // startProcessTree starts the tree with the given VX_CADNO_* settings on top
 // of a fresh CA directory and an empty config, waits for the frontend to
-// accept connections, and stops the whole tree when the spec ends.
+// answer, and stops the whole tree when the spec ends.
 func startProcessTree(env ...string) *processTree {
 	GinkgoHelper()
 	dir := GinkgoT().TempDir()
@@ -119,11 +117,7 @@ func startProcessTree(env ...string) *processTree {
 				"the launcher exited (%v) before the frontend came up; output:\n%s", waitErr, t.out.Contents()))
 		default:
 		}
-		c, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(t.apiPort), 500*time.Millisecond)
-		if err != nil {
-			return err
-		}
-		return c.Close()
+		return frontendLive(t.apiPort)
 	}, 90*time.Second, 250*time.Millisecond).Should(Succeed(),
 		func() string {
 			return "the frontend never started listening; launcher output:\n" + string(t.out.Contents())
@@ -175,17 +169,10 @@ var recordPerRole = []struct{ msg, role string }{
 	{"Starting vx-cadno", roleFrontend},
 }
 
-// scrape fetches /metrics from addr and parses it. It asserts through g, so
-// that inside Eventually a listener not yet bound is retried rather than
-// failing the spec: the exporter binds in a goroutine of its own, unordered
-// against the API listener a spec waits for.
+// scrape is scrapeMetrics, parsed.
 func scrape(g Gomega, addr string) map[string]*dto.MetricFamily {
-	resp, err := plainClient().Get("http://" + addr + "/metrics")
-	g.Expect(err).NotTo(HaveOccurred())
-	defer resp.Body.Close()
-	g.Expect(resp.StatusCode).To(Equal(http.StatusOK))
 	parser := expfmt.NewTextParser(model.UTF8Validation)
-	mfs, err := parser.TextToMetricFamilies(resp.Body)
+	mfs, err := parser.TextToMetricFamilies(strings.NewReader(scrapeMetrics(g, addr)))
 	g.Expect(err).NotTo(HaveOccurred())
 	return mfs
 }

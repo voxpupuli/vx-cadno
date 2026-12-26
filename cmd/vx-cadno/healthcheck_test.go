@@ -211,12 +211,7 @@ var _ = Describe("healthcheck subcommand", func() {
 	})
 
 	It("is unhealthy when nothing is listening", func() {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		Expect(err).NotTo(HaveOccurred())
-		port := listenerPort(ln)
-		Expect(ln.Close()).To(Succeed())
-
-		_, err = runHealthcheck("--config", cfgPath, "--port", port)
+		_, err := runHealthcheck("--config", cfgPath, "--port", strconv.Itoa(freeLoopbackPort()))
 		Expect(err).To(MatchError(And(ContainSubstring("unhealthy:"), ContainSubstring("refused"))))
 	})
 

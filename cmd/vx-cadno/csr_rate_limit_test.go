@@ -20,7 +20,6 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -145,16 +144,7 @@ var _ = Describe("the serve command's CSR rate-limited counter", func() {
 		return resp.StatusCode
 	}
 
-	// Takes a Gomega so that Eventually retries a refused connection: the
-	// exporter binds in its own goroutine, unordered against READY=1.
-	scrape := func(g Gomega) string {
-		resp, err := plainClient().Get("http://" + metricsAddr + "/metrics")
-		g.Expect(err).NotTo(HaveOccurred())
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		g.Expect(err).NotTo(HaveOccurred())
-		return string(body)
-	}
+	scrape := func(g Gomega) string { return scrapeMetrics(g, metricsAddr) }
 
 	It("counts a submission refused over --csr-rate-limit, and not the one allowed", func() {
 		addr := startServe(configPath, "--csr-rate-limit=1")

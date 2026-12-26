@@ -23,7 +23,6 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
-	"io"
 	"log/slog"
 	"path/filepath"
 
@@ -143,16 +142,7 @@ var _ = Describe("the serve command's operator-signal series", func() {
 			metricsAddr, filepath.Join(GinkgoT().TempDir(), "server.log")))
 	})
 
-	// Takes a Gomega so that Eventually retries a refused connection: the
-	// exporter binds in its own goroutine, unordered against READY=1.
-	scrape := func(g Gomega) string {
-		resp, err := plainClient().Get("http://" + metricsAddr + "/metrics")
-		g.Expect(err).NotTo(HaveOccurred())
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		g.Expect(err).NotTo(HaveOccurred())
-		return string(body)
-	}
+	scrape := func(g Gomega) string { return scrapeMetrics(g, metricsAddr) }
 
 	It("exports vx_cadno_destructive_operations_total for every operation", func() {
 		startServe(configPath)
