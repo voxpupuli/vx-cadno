@@ -22,11 +22,15 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -39,6 +43,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -46,8 +51,96 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 	"github.com/voxpupuli/vx-cadno/internal/version"
 )
+
+// goTestTimeout says why it is set and what it has to stay between.
+var _ = Describe("the go test time limit", func() {
+	var limit time.Duration
+
+	BeforeEach(func() {
+		var err error
+		limit, err = time.ParseDuration(goTestTimeout)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("leaves a stuck schema migration time to fail as itself", func() {
+		Expect(limit).To(BeNumerically(">=", storage.DefaultSQLMigrationTimeout+20*time.Minute))
+	})
+
+	It("is passed by every target that runs go test", func() {
+		Expect(goTestArgs("-race", "./...")).To(Equal(
+			[]string{"test", "-timeout=" + goTestTimeout, "-race", "./..."}))
+
+		file, err := parser.ParseFile(token.NewFileSet(), "magefile.go", nil, parser.SkipObjectResolution)
+		Expect(err).NotTo(HaveOccurred())
+		var direct, targets []string
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Name.Name == "goTestArgs" {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					if id, ok := n.Fun.(*ast.Ident); ok && id.Name == "goTestArgs" {
+						targets = append(targets, fn.Name.Name)
+					}
+					// promtool has a test subcommand too.
+					if len(n.Args) > 0 {
+						if lit, ok := n.Args[0].(*ast.BasicLit); ok && lit.Value == `"promtool"` {
+							return false
+						}
+					}
+				case *ast.BasicLit:
+					if n.Value == `"test"` {
+						direct = append(direct, fn.Name.Name)
+					}
+				}
+				return true
+			})
+		}
+		Expect(direct).To(BeEmpty(), "build the go test command with goTestArgs")
+		Expect(targets).To(ConsistOf("Magefile", "Unit", "BackendsRedisGo",
+			"BackendsPostgres", "BackendsMySQL", "BackendsOpenBao", "BackendsEtcd"))
+	})
+
+	// A job that ends first is cancelled, and go test never prints the stacks.
+	It("runs out before any CI job that runs the tests", func() {
+		src, err := os.ReadFile(filepath.Join(".github", "workflows", "ci.yml"))
+		Expect(err).NotTo(HaveOccurred())
+		var workflow struct {
+			Jobs map[string]struct {
+				TimeoutMinutes int `yaml:"timeout-minutes"`
+				Steps          []struct {
+					Run            string `yaml:"run"`
+					TimeoutMinutes int    `yaml:"timeout-minutes"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		Expect(yaml.Unmarshal(src, &workflow)).To(Succeed())
+
+		// GitHub's limit for a job that sets none.
+		const jobDefault = 360
+		target := regexp.MustCompile(`mage test:(unit|magefile|backends\w+)`)
+		var checked []string
+		for name, job := range workflow.Jobs {
+			for _, step := range job.Steps {
+				run := target.FindString(step.Run)
+				if run == "" {
+					continue
+				}
+				checked = append(checked, run)
+				for _, minutes := range []int{job.TimeoutMinutes, step.TimeoutMinutes} {
+					minutes = cmp.Or(minutes, jobDefault)
+					Expect(time.Duration(minutes)*time.Minute).To(BeNumerically(">", limit), "%s, in job %s", run, name)
+				}
+			}
+		}
+		Expect(checked).To(ContainElements("mage test:unit", "mage test:magefile", "mage test:backendsPostgres"))
+	})
+})
 
 var _ = Describe("releaseVersion", func() {
 	// go test runs with the package directory (the repository root) as the

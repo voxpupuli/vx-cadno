@@ -118,7 +118,7 @@ var _ = Describe("SQL schema migrations", func() {
 	})
 
 	Describe("concurrent runners", func() {
-		It("serialises callers sharing a backend", func() {
+		It("serialises callers sharing a backend", func(ctx SpecContext) {
 			b := newSQLiteBackend()
 
 			_, err := b.db.ExecContext(ctx, "DELETE FROM bun_migrations")
@@ -141,7 +141,8 @@ var _ = Describe("SQL schema migrations", func() {
 				Expect(err).NotTo(HaveOccurred(), "runner %d", i)
 			}
 			expectOneRowPerMigration(ctx, b)
-		})
+			// Sharing a backend, they queue on its mutex, which no context bounds.
+		}, SpecTimeout(specPatience))
 	})
 
 	// The floor is the only thing between a small sql_max_open_conns and a

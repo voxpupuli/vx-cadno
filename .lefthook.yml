@@ -11,7 +11,7 @@
 # (macOS builds it without cgo), and the
 # verify-tags.sh and verify-signatures.sh scripts are refusals, so they always
 # run, and fail rather than skip if something they need is missing. Run the
-# same checks manually via `mage dev:check` (lint), `go test -race ./...`, and
+# same checks manually via `mage dev:check` (lint), `mage test:unit`, and
 # `mage test:magefile` (the build-tagged magefile suite); the pre-push hook
 # additionally refuses v* tags that do not match internal/version (see
 # .lefthook/pre-push/verify-tags.sh), and commits that carry no signature (see
@@ -80,6 +80,7 @@ pre-push:
     # time: the race suite is the longer, and the magefile suite finishes
     # inside it (#869). The group keeps piped's promise: it starts only once
     # both gates have passed, and either suite failing fails the push.
+    # -timeout is goTestTimeout in magefile.go, which says why it is set.
     - name: go-test
       group:
         parallel: true
@@ -94,7 +95,7 @@ pre-push:
                 exit 0
               fi
               . .lefthook/lib/strip-git-env.sh
-              go test -race ./...
+              go test -race -timeout=30m ./...
           # The build-tagged magefile suite, which `go test ./...` cannot see
           # (same suite CI runs via `mage test:magefile`).
           - name: magefile suite
@@ -104,4 +105,4 @@ pre-push:
                 exit 0
               fi
               . .lefthook/lib/strip-git-env.sh
-              go test -tags mage .
+              go test -tags mage -timeout=30m .

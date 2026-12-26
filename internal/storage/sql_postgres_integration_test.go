@@ -52,7 +52,7 @@ func postgresDSNFromEnv() string {
 func newPostgresBackend() *SQLBackend {
 	b, err := NewSQLBackend(SQLConfig{Dialect: SQLPostgres, DSN: postgresDSNFromEnv()})
 	Expect(err).NotTo(HaveOccurred())
-	Expect(b.EnsureReady(context.Background())).To(Succeed())
+	ensureSQLReady(b)
 	for _, table := range []string{"puppet_ca_blobs", "puppet_ca_inventory"} {
 		_, err := b.db.ExecContext(context.Background(), "DELETE FROM "+table)
 		Expect(err).NotTo(HaveOccurred(), "truncate %s", table)
@@ -112,12 +112,12 @@ var _ = Describe("Postgres schema that has never been used", func() {
 	It("reads as empty until it is prepared, and reports a missing table after that", func() {
 		// A store in a schema this user can use, but has not asked for, is no
 		// reason to refuse.
-		Expect(open(map[string]string{"search_path": fallbackName}).EnsureReady(context.Background())).To(Succeed())
+		ensureSQLReady(open(map[string]string{"search_path": fallbackName}))
 
 		b := open(map[string]string{"search_path": schemaName})
 		expectReadsAsEmpty(b)
 
-		Expect(b.EnsureReady(context.Background())).To(Succeed())
+		ensureSQLReady(b)
 		_, err := b.db.ExecContext(context.Background(), "DROP TABLE puppet_ca_blobs")
 		Expect(err).NotTo(HaveOccurred())
 		expectReadsFail(b, "42P01")
@@ -128,7 +128,7 @@ var _ = Describe("Postgres schema that has never been used", func() {
 	DescribeTable("does not read as empty to a user with no rights on the store's schema",
 		func(searchPath string, wantUsable []string) {
 			owner := open(map[string]string{"search_path": schemaName})
-			Expect(owner.EnsureReady(context.Background())).To(Succeed())
+			ensureSQLReady(owner)
 			Expect(owner.Put(context.Background(), KeyCACert, []byte("pem"), BlobPublic)).To(Succeed())
 
 			// Set by statement on the pool's one connection: the driver quotes a
@@ -351,9 +351,9 @@ var _ = Describe("Postgres CertIndex", func() {
 })
 
 var _ = Describe("Postgres schema migrations", func() {
-	It("survives two backends migrating the same database at once", func() {
-		sqlMigrationsConcurrentRunners(newPostgresBackend)
-	})
+	It("survives two backends migrating the same database at once", func(ctx SpecContext) {
+		sqlMigrationsConcurrentRunners(ctx, newPostgresBackend)
+	}, SpecTimeout(concurrentRunnersTimeout))
 
 	It("rolls back or resumes a migration failing mid-sequence, per the dialect's contract", func() {
 		migrationDDLFaultInjection(newPostgresBackend())
