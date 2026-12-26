@@ -18,7 +18,7 @@ backend it is backfilled automatically the next time vx-cadno starts.
 ## SQLite backend
 
 Stores all of vx-cadno's state in one SQLite database file. It is a
-dependency-free alternative to the filesystem backend, with one file to back up
+dependency-free alternative to the filesystem backend, with one database file
 instead of a directory tree. `sqlite` and `sqlite3` are accepted as aliases. It
 is single-node, not a clustering option.
 
@@ -60,10 +60,11 @@ other database.
 --sql-dsn         file:/etc/puppetlabs/puppet/ssl/ca/ca.db
 ```
 
-**Operational notes.** The database file *is* the whole store. Back it up (with
-its WAL sidecar) the way you would a cadir tree. The CA private key lives in the
-database by default; enable `encrypt_ca_key` or pin it to a local file with
-`ca_key_file`.
+**Operational notes.** Back up the database with `sqlite3 .backup`, and the local
+files with it. Do not copy the database file, which misses the latest changes while
+vx-cadno runs: see [backing up and restoring](../backup-and-restore.md#sqlite).
+The CA private key lives in the database by default; enable `encrypt_ca_key` or
+pin it to a local file with `ca_key_file`.
 
 Because the key is in there, `vx-cadno` creates the database without any
 access for users outside its owner and group. The sidecars SQLite maintains
@@ -266,7 +267,8 @@ in a file (see [keeping the database password private](#keeping-the-database-pas
 --sql-dsn-file    /etc/vx-cadno/sql-dsn   # contains postgres://puppetca:secret@db.example.com:5432/puppetca?sslmode=verify-full&sslrootcert=/etc/vx-cadno/pg-ca.pem
 ```
 
-**Operational notes.** Back the database up with your normal PostgreSQL tooling.
+**Operational notes.** Back the database up with your normal PostgreSQL tooling,
+and the local files with it: see [backing up and restoring](../backup-and-restore.md).
 The CA private key lives in the database by default; enable `encrypt_ca_key` or
 pin it to a local file with `ca_key_file`. The configured role creates the
 tables on first run and changes them on later upgrades; see [database rights
@@ -310,7 +312,9 @@ enable `encrypt_ca_key` or pin it to a local file with `ca_key_file`. The
 configured user creates the tables on first run and changes them on later
 upgrades; see [database rights for schema
 migrations](#database-rights-for-schema-migrations).
-`vx-cadno-ctl setup` and `import` work on the local filesystem only.
+`vx-cadno-ctl setup` and `import` work on the local filesystem only. A complete
+dump needs an administrator's account on MySQL: see [backing up and
+restoring](../backup-and-restore.md#mysql-and-mariadb).
 
 Do not point two independent `vx-cadno` deployments at one MySQL server, even
 with separate databases. `GET_LOCK` names are scoped to the server instance

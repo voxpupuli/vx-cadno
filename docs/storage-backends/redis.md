@@ -120,6 +120,9 @@ redis_tls_key_file:  /etc/vx-cadno/redis-client-key.pem
 - **Persistence.** Make sure the instance is durable enough for vx-cadno's
   state (RDB snapshots, AOF or both). A pure in-memory instance with no
   persistence loses the whole store, CA key included, on restart.
+- **Back up the local files as well as Redis.** A server with `appendonly yes`
+  ignores a restored `dump.rdb`: see [backing up and
+  restoring](../backup-and-restore.md#redis-and-valkey).
 - **The CA private key lives in Redis by default.** Restrict ACLs, enable
   `encrypt_ca_key`, or pin the key to a local file with `ca_key_file` (see
   [CA cert/key as local files](ca-files.md#ca-certkey-as-local-files)).
