@@ -20,6 +20,7 @@ package main
 import (
 	"context"
 	"crypto"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -27,6 +28,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/uptrace/bun/driver/sqliteshim"
 
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
@@ -50,15 +52,17 @@ func (heldKeyProvider) Generate(context.Context, ca.KeyConfig) (crypto.Signer, e
 // backend, in internal/storage's PostgreSQL and MySQL integration suites.
 var _ = Describe("offline commands on a new SQL store", func() {
 	var (
-		dir   string
-		dsn   string
-		chain *testutil.TestChain
+		dir    string
+		dbPath string
+		dsn    string
+		chain  *testutil.TestChain
 	)
 
 	BeforeEach(func() {
 		clearServerEnv()
 		dir = GinkgoT().TempDir()
-		dsn = "file:" + filepath.Join(dir, "ca.db")
+		dbPath = filepath.Join(dir, "ca.db")
+		dsn = "file:" + dbPath
 		cfg := filepath.Join(dir, "config.yaml")
 		Expect(os.WriteFile(cfg, fmt.Appendf(nil,
 			"cadir: %s\nstorage_backend: sqlite\nsql_dsn: %s\nca_key_algo: ecdsa\nca_key_size: 256\n",
@@ -79,12 +83,22 @@ var _ = Describe("offline commands on a new SQL store", func() {
 		return storage.NewWithBackend(backend, "")
 	}
 
-	// expectNoTables asserts that a refused command left the schema uncreated.
-	// List is the read that still reports a missing table.
+	// expectNoTables asserts that a command left the schema uncreated: no table
+	// of any name, whichever reads tolerate a missing one. It opens the database
+	// read-only, so it cannot create what it looks for, and one that was never
+	// created has no tables either.
 	expectNoTables := func() {
 		GinkgoHelper()
-		_, err := openStore().ListCSRs(context.Background())
-		Expect(err).To(MatchError(ContainSubstring("no such table")))
+		if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		db, err := sql.Open(sqliteshim.ShimName, dsn+"?mode=ro")
+		Expect(err).NotTo(HaveOccurred())
+		defer func() { _ = db.Close() }()
+
+		var tables string
+		Expect(db.QueryRow("SELECT COALESCE(GROUP_CONCAT(name), '') FROM sqlite_master").Scan(&tables)).To(Succeed())
+		Expect(tables).To(BeEmpty(), "the command created tables")
 	}
 
 	writeBundle := func(pem []byte) string {
