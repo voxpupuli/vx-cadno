@@ -78,7 +78,9 @@ documentation. That is an OpenBao-side operation, not a vx-cadno one.
 > and not restored from an OpenBao snapshot, the CA key is
 > **permanently unrecoverable** and every agent must be re-bootstrapped against
 > a new CA. Treat OpenBao's own backups and high availability as a hard
-> requirement here, not an optional extra.
+> requirement here, not an optional extra. They do not replace backups of
+> vx-cadno's own store: see [backing up and
+> restoring](backup-and-restore.md#when-the-ca-key-is-in-openbao).
 >
 > If you would rather retain an independent recovery copy of the CA key,
 > generate it outside OpenBao and bring it in via BYOK/import (above) instead of

@@ -59,6 +59,9 @@ etcd_tls_key_file:  /etc/vx-cadno/etcd-client-key.pem
 
 ## Operational notes
 
+- **Back up the local files as well as etcd.** An etcd snapshot covers the whole
+  cluster, and so does restoring one: see [backing up and
+  restoring](../backup-and-restore.md#etcd).
 - **The CA private key lives in etcd by default.** That lets a new replica join
   without copying the key out of band, but it makes the etcd cluster part of the
   CA key's blast radius. Restrict etcd ACLs to the `vx-cadno` identity, enable
