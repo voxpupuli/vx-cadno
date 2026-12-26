@@ -27,6 +27,22 @@ import (
 	. "github.com/onsi/gomega"
 )
 
+// ensureSQLReady migrates b, waiting no longer than specPatience. Every spec
+// shares one server and so one migration lock, and one left held could
+// otherwise cost each of them the whole migration budget in turn. MySQL waits
+// that long; on PostgreSQL the driver's 10s read timeout ends the wait first.
+func ensureSQLReady(b *SQLBackend) {
+	GinkgoHelper()
+	ctx, cancel := context.WithTimeout(context.Background(), specPatience)
+	defer cancel()
+	Expect(b.EnsureReady(ctx)).To(Succeed(), "EnsureReady")
+}
+
+// concurrentRunnersTimeout covers the three waits of up to specPatience in a
+// sqlMigrationsConcurrentRunners spec, two to set up and one to race, with one
+// more for everything else it does.
+const concurrentRunnersTimeout = 4 * specPatience
+
 // sqlMigrationsConcurrentRunners drives two independent backends through the
 // same pending migration at once, standing in for the signer and frontend
 // processes of one replica (or two replicas) starting together. Both must
@@ -41,14 +57,18 @@ import (
 // file do exclude each other, and that case is asserted in the ordinary unit
 // suite — see the Describe("the SQLite backend") block in filelock_test.go,
 // which races four backends over one DSN and asserts one row per migration.
-func sqlMigrationsConcurrentRunners(newBackend func() *SQLBackend) {
-	ctx := context.Background()
+//
+// Its callers need concurrentRunnersTimeout: each runner has prepared its
+// backend already, so it queues on that backend's mutex, which ignores ctx.
+func sqlMigrationsConcurrentRunners(ctx context.Context, newBackend func() *SQLBackend) {
 	runners := []*SQLBackend{newBackend(), newBackend()}
 
 	dropCertIndexSchema(ctx, runners[0], certIndexColumns)
 	_, err := runners[0].db.ExecContext(ctx, "DELETE FROM bun_migrations WHERE name = ?", certIndexVersion)
 	Expect(err).NotTo(HaveOccurred())
 
+	ready, cancelReady := context.WithTimeout(ctx, specPatience)
+	defer cancelReady()
 	errs := make([]error, len(runners))
 	var wg sync.WaitGroup
 	wg.Add(len(runners))
@@ -56,7 +76,7 @@ func sqlMigrationsConcurrentRunners(newBackend func() *SQLBackend) {
 		go func() {
 			defer GinkgoRecover()
 			defer wg.Done()
-			errs[i] = backend.EnsureReady(ctx)
+			errs[i] = backend.EnsureReady(ready)
 		}()
 	}
 	wg.Wait()
