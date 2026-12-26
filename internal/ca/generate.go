@@ -449,12 +449,26 @@ func (c *CA) storedCertSerialLocked(ctx context.Context, subject string) (string
 		// Already revoked, so there is nothing left for the replacement to
 		// revoke: evictRevokedLocked accepts it, and refusing it here would
 		// make --force fail where a plain generate succeeds.
-		if serial := SerialFromPEM(certPEM); c.revokedLocked(serial) {
+		serial := SerialFromPEM(certPEM)
+		if c.revokedLocked(serial) {
 			return serialHexStr(serial), nil
 		}
-		return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v); remove it from "+
-			"the cadir (or with 'vx-cadno-ctl clean --certname %s', which needs a running server) "+
-			"and retry", subject, err, subject)
+		// Live, so its serial is about to be revoked, which cannot be undone.
+		raw, rawErr := verifyRawCert(certPEM, c.CACert)
+		if rawErr == nil {
+			return serialHexStr(raw.serial), nil
+		}
+		if serial == nil {
+			// The one case here that a clean can still deal with: it has no
+			// serial to check, so it revokes the newest one on record.
+			return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v); remove it from the "+
+				"cadir (or with 'vx-cadno-ctl clean --certname %s', which needs a running server) "+
+				"and retry", subject, err, subject)
+		}
+		return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v), or verified as signed by "+
+			"the CA certificate (%v), so it was not revoked or replaced; remove it from storage by hand and "+
+			"retry, but if it could still be in use, first make sure that its serial %s is revoked",
+			subject, err, rawErr, serialHexStr(serial))
 	}
 	return serialHexStr(cert.SerialNumber), nil
 }

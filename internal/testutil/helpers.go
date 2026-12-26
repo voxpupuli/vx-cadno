@@ -363,7 +363,8 @@ func issueTestCert(cn string, parent *x509.Certificate, parentKey crypto.Signer,
 // UnparseableCert returns a PEM certificate for cn, signed by the CA certificate
 // and key given in PEM, that crypto/x509 refuses to parse: its SAN holds an
 // IPv4-mapped IPv6 address, which OpenVox Server signs. Its serial is serial.
-func UnparseableCert(cn string, serial *big.Int, caCertPEM, caKeyPEM []byte) ([]byte, error) {
+// Each of edit changes the template before it is signed.
+func UnparseableCert(cn string, serial *big.Int, caCertPEM, caKeyPEM []byte, edit ...func(*x509.Certificate)) ([]byte, error) {
 	pair, err := tls.X509KeyPair(caCertPEM, caKeyPEM)
 	if err != nil {
 		return nil, err
@@ -383,13 +384,17 @@ func UnparseableCert(cn string, serial *big.Int, caCertPEM, caKeyPEM []byte) ([]
 	if err != nil {
 		return nil, err
 	}
-	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+	template := &x509.Certificate{
 		SerialNumber:    serial,
 		Subject:         pkix.Name{CommonName: cn},
 		NotBefore:       time.Now().Add(-time.Hour),
 		NotAfter:        time.Now().Add(24 * time.Hour),
 		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 17}, Value: san}},
-	}, caCert, key.Public(), pair.PrivateKey)
+	}
+	for _, f := range edit {
+		f(template)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, caCert, key.Public(), pair.PrivateKey)
 	if err != nil {
 		return nil, err
 	}

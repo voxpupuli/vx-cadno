@@ -186,7 +186,7 @@ any other value is a `400` rather than a revocation. Responses:
 | `204 No Content` | Revoked, or already revoked (repeating the call is a no-op) |
 | `400 Bad Request` | The serial is not hexadecimal, the body could not be decoded as JSON, or `desired_state` was not `revoked` |
 | `404 Not Found` | No inventory entry carries that serial |
-| `409 Conflict` | The serial is the certificate currently stored for its subject; the stored certificate could not be read, so that could not be determined; or the stored CRL was not signed by this process's CA certificate (see [the note under Certificate status](#certificate-status)). Each returns a body naming which, and what to do about it |
+| `409 Conflict` | The serial is the certificate currently stored for its subject; the stored certificate could not be read or verified, so that could not be determined; or the stored CRL was not signed by this process's CA certificate (see [the note under Certificate status](#certificate-status)). Each returns a body naming which, and what to do about it |
 | `413 Request Entity Too Large` | The body is over 1 MiB |
 | `503 Service Unavailable` | vx-cadno could not service the request: an inventory read (including an integrity failure), a CRL read/sign/write, or a lock it could not take. The cause is in the vx-cadno log, not the response, because the message can name storage paths |
 
@@ -214,8 +214,12 @@ Two refusals are deliberate:
     failure), the request is refused for the same reason: vx-cadno cannot show
     that the serial is *not* in circulation. That is a distinct `409` whose body
     says so and names the subject. The guard did not fire because it could not
-    run, so first try the request again once storage is healthy.
-    `force` overrides this too, revoking with the guard never having run, and
+    run, so look in the vx-cadno log for the cause. If it is storage, try the
+    request again once storage is healthy.
+  - The same `409` answers for a stored certificate that Go refuses to parse, if
+    vx-cadno cannot verify that the CA certificate signed it. Trying again does
+    not help there.
+  - `force` overrides this too, revoking with the guard never having run, and
     logs that it did.
 
 ## Certificate statuses (list)
@@ -707,9 +711,10 @@ that does. With it off, the two differ as follows:
   inventory was lost or vx-cadno stopped between the two writes, vx-cadno adds
   the entry and revokes the certificate by its own serial, where
   [`PUT /certificate_status`](#certificate-status) answers `404`. It answers
-  `503` when it cannot: the stored file is not a readable certificate, or the CA
-  certificate did not sign it. If that lasts, and restarting vx-cadno does not
-  clear it, the file has to be removed from storage by hand.
+  `503` when it cannot: the stored file is not a readable certificate, or
+  vx-cadno cannot verify that the CA certificate signed it. If that lasts, and
+  restarting vx-cadno does not clear it, the file has to be removed from storage
+  by hand.
 
 After a `DELETE` the next CSR is accepted: with autosign enabled it is signed
 at once and the agent is back with a fresh, unrevoked certificate; with
@@ -841,7 +846,7 @@ Deliberate, and kept. Items marked *not recorded* are not verified against a rec
 - `GET /certificate_status/{subject}` for an unknown subject answers `404` with a plain-text body labelled `text/plain`; OpenVox Server sends the same kind of body labelled `application/json`.
 - An authorisation-extension value that is not a DER string renders as hex.
 - An IPv6 SAN is written in compressed form, `IP:2001:db8::1`, where OpenVox Server writes `IP:2001:db8:0:0:0:0:0:1`. Both name the same address, so compare them as addresses rather than as strings.
-- A stored certificate vx-cadno cannot parse is reported in part: its status omits the validity dates, and returns `dns_alt_names`, `subject_alt_names` and `authorization_extensions` empty, rather than failing. Its `state` and `serial_number` are right as long as the serial can still be read. Go refuses, for one, a certificate whose SAN holds an IPv4-mapped IPv6 address, which OpenVox Server signs and reports in full. Such a certificate can still be revoked, but its holder cannot complete TLS to vx-cadno, so it cannot use auto-renewal. A damaged file with no readable serial has no `serial_number`, and its `state` stays `signed` even after a revocation, so check the CRL for one of those.
+- A stored certificate vx-cadno cannot parse is reported in part: its status omits the validity dates, and returns `dns_alt_names`, `subject_alt_names` and `authorization_extensions` empty, rather than failing. Its `state` and `serial_number` are right as long as the serial can still be read. Go refuses, for one, a certificate whose SAN holds an IPv4-mapped IPv6 address, which OpenVox Server signs and reports in full. Such a certificate can still be revoked, cleaned and replaced, but its holder cannot complete TLS to vx-cadno, so it cannot use auto-renewal. A damaged file with no readable serial has no `serial_number`, and its `state` stays `signed` even after a revocation, so check the CRL for one of those.
 - An unparseable CSR answers `400` rather than `500`.
 - A CSR whose IP SAN is an IPv4-mapped IPv6 address is unparseable to vx-cadno for the same reason as the certificate above, so it is refused when submitted (`400`), whatever [`allow_subject_alt_names`](configuration.md#subject-alternative-names-requested-by-a-csr) says. OpenVox Server's parser reads such an address (*not recorded*).
 - A CSR asking for authorisation extensions is signed with them stripped (`204`), where OpenVox Server refuses it (`409`).
