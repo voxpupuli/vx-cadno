@@ -245,12 +245,12 @@ var _ = Describe("ImportCACertificate beside a replica that is revoking", func()
 	DescribeTable("keeps a revocation committed before the import takes the CRL lock",
 		func(newKey func() crypto.Signer) {
 			earlier, racing := issue("earlier.test"), issue("racing.test")
-			Expect(replica.Revoke(ctx, "earlier.test")).To(Succeed())
+			Expect(replica.Revoke(ctx, "earlier.test")).Error().NotTo(HaveOccurred())
 
 			var committed *x509.RevocationList
 			importer.beforeCRLLock = func() {
 				defer GinkgoRecover()
-				Expect(replica.Revoke(ctx, "racing.test")).To(Succeed())
+				Expect(replica.Revoke(ctx, "racing.test")).Error().NotTo(HaveOccurred())
 				committed = leadingCRL()
 			}
 
@@ -319,7 +319,7 @@ var _ = Describe("ImportCACertificate beside a replica that is revoking", func()
 
 	It("names a remedy that works when the CRL cannot be written after the certificate", func() {
 		revoked := issue("revoked.test")
-		Expect(replica.Revoke(ctx, "revoked.test")).To(Succeed())
+		Expect(replica.Revoke(ctx, "revoked.test")).Error().NotTo(HaveOccurred())
 
 		importer.failCRLWrite = errors.New("disk full")
 		signer := differentKey()
