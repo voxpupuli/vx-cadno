@@ -73,6 +73,69 @@ var _ = Describe("SQLitePutGetDelete", func() {
 	})
 })
 
+// expectReadsAsEmpty asserts that b, over a database nothing has used, answers
+// that its blobs are absent rather than failing on the missing table. Shared with
+// the PostgreSQL and MySQL integration suites, whose missing-table errors differ.
+func expectReadsAsEmpty(b *SQLBackend) {
+	GinkgoHelper()
+	ctx := context.Background()
+	_, err := b.Get(ctx, KeyCACert)
+	Expect(err).To(MatchError(fs.ErrNotExist), "Get")
+	ok, err := b.Exists(ctx, KeyCAKey)
+	Expect(err).NotTo(HaveOccurred(), "Exists")
+	Expect(ok).To(BeFalse(), "Exists")
+}
+
+// expectReadsFail asserts that both reads report the missing table.
+func expectReadsFail(b *SQLBackend, message string) {
+	GinkgoHelper()
+	ctx := context.Background()
+	_, err := b.Get(ctx, KeyCACert)
+	Expect(err).To(MatchError(ContainSubstring(message)), "Get")
+	Expect(err).NotTo(MatchError(fs.ErrNotExist), "Get")
+	_, err = b.Exists(ctx, KeyCAKey)
+	Expect(err).To(MatchError(ContainSubstring(message)), "Exists")
+}
+
+var _ = Describe("SQLite database that has never been used", func() {
+	var b *SQLBackend
+
+	BeforeEach(func() {
+		var err error
+		b, err = NewSQLBackend(SQLConfig{
+			Dialect: SQLitePure,
+			DSN:     "file:" + filepath.Join(GinkgoT().TempDir(), "ca.db"),
+		})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { _ = b.Close() })
+	})
+
+	It("reads as empty, and creates no table by being read", func() {
+		expectReadsAsEmpty(b)
+
+		var tables int
+		Expect(b.db.NewRaw("SELECT COUNT(*) FROM sqlite_master").Scan(context.Background(), &tables)).To(Succeed())
+		Expect(tables).To(BeZero())
+	})
+
+	It("reports a table that goes missing once the store has been prepared", func() {
+		Expect(b.EnsureReady(context.Background())).To(Succeed())
+		_, err := b.db.ExecContext(context.Background(), "DROP TABLE puppet_ca_blobs")
+		Expect(err).NotTo(HaveOccurred())
+
+		expectReadsFail(b, "no such table")
+	})
+
+	It("reports any other failure to read", func() {
+		// A table of the right name without the columns: SQLite gives this the
+		// same generic error code as a missing table.
+		_, err := b.db.ExecContext(context.Background(), "CREATE TABLE puppet_ca_blobs (x INTEGER)")
+		Expect(err).NotTo(HaveOccurred())
+
+		expectReadsFail(b, "no such column")
+	})
+})
+
 var _ = Describe("SQLiteEmptyBlobIsNotAbsent", func() {
 	It("returns a non-nil empty slice for a present-but-empty blob", func() {
 		b := newSQLiteBackend()

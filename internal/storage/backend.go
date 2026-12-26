@@ -234,6 +234,10 @@ type KeyFileLister interface {
 type Backend interface {
 	// EnsureReady prepares the backend for use (creates directories,
 	// verifies connectivity, etc). Safe to call multiple times.
+	//
+	// It may write, so offline commands call Get and Exists before it, to
+	// decide whether to go on. On a store nothing has used, both must then
+	// report the key as absent rather than fail because nothing is prepared.
 	EnsureReady(ctx context.Context) error
 
 	// Get returns the blob at key. Wraps os.ErrNotExist when absent.

@@ -237,6 +237,10 @@ type SQLBackend struct {
 	// migrationTimeout bounds a whole EnsureReady run rather than one statement.
 	migrationTimeout time.Duration
 
+	// prepared is set once EnsureReady has succeeded. Until then a missing blob
+	// table reads as an empty store; see blobTableNotCreated.
+	prepared atomic.Bool
+
 	appendMu sync.Mutex // serialises AppendLine within this process
 
 	// localLocks holds a *sync.Mutex per lock name, serialising intra-process
@@ -606,7 +610,46 @@ func (b *SQLBackend) EnsureReady(ctx context.Context) error {
 		slog.Info("SQL schema migrations applied",
 			"group", group.ID, "migrations", len(group.Migrations))
 	}
+	b.prepared.Store(true)
 	return nil
+}
+
+// blobTableNotCreated reports whether err, from a query on the blob table,
+// means that nothing has used this database yet: the table is missing, and this
+// backend has not run EnsureReady, which creates it. Get and Exists then answer
+// that the key is absent, as the filesystem backend does for a missing cadir.
+//
+// That is for the offline commands that read a store before they write to it
+// (csr, import-ca-cert, generate). Calling EnsureReady first would be the
+// simpler fix, but it is a write: a run that goes on to refuse, or reads through
+// a mistyped DSN, would leave tables behind; one that only reads would migrate
+// the schema under a running server; and a database user with read-only access
+// would be refused.
+//
+// Once EnsureReady has succeeded a missing table is damage, and stays an error:
+// a server that read it as an empty store would treat every certificate as
+// unknown.
+func (b *SQLBackend) blobTableNotCreated(ctx context.Context, err error) bool {
+	if b.prepared.Load() || !isMissingBlobTable(err) {
+		return false
+	}
+	if b.db.Dialect().Name() != dialect.PG {
+		return true
+	}
+	// PostgreSQL also says "does not exist" of a table in a schema this user has
+	// no USAGE on, where the others report a permission error. An established
+	// store must not read as an empty one for want of a grant, so ask the
+	// catalogue, which lists every schema's tables whatever the grants. It is
+	// asked of the whole database, not of search_path alone: two deployments
+	// are not to share one, because their advisory locks would collide.
+	var hidden bool
+	if qerr := b.db.NewRaw(`SELECT EXISTS (
+		SELECT 1 FROM pg_catalog.pg_class
+		WHERE relname = 'puppet_ca_blobs' AND NOT HAS_SCHEMA_PRIVILEGE(relnamespace, 'USAGE'))`).
+		Scan(ctx, &hidden); qerr != nil {
+		return false
+	}
+	return !hidden
 }
 
 // Get returns the blob at key, wrapping fs.ErrNotExist when absent. The
@@ -625,7 +668,7 @@ func (b *SQLBackend) Get(ctx context.Context, key string) ([]byte, error) {
 	row := new(sqlBlob)
 	err := b.db.NewSelect().Model(row).Column("data").Where("blob_key = ?", key).Scan(ctx)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) || b.blobTableNotCreated(ctx, err) {
 			return nil, &fs.PathError{Op: "get", Path: key, Err: fs.ErrNotExist}
 		}
 		return nil, err
@@ -713,7 +756,11 @@ func (b *SQLBackend) Exists(ctx context.Context, key string) (bool, error) {
 	// KeyInventory existence is the presence marker in puppet_ca_blobs, set by
 	// TouchInventory/putInventory; this reports true for a touched-but-empty
 	// inventory (no rows yet), matching the filesystem backend.
-	return b.db.NewSelect().Model((*sqlBlob)(nil)).Where("blob_key = ?", key).Exists(ctx)
+	exists, err := b.db.NewSelect().Model((*sqlBlob)(nil)).Where("blob_key = ?", key).Exists(ctx)
+	if err != nil && b.blobTableNotCreated(ctx, err) {
+		return false, nil
+	}
+	return exists, err
 }
 
 // List returns the logical keys sharing prefix. Only csrPrefix and certPrefix
@@ -824,6 +871,26 @@ func isRetryableSQLError(err error) bool {
 	var myErr *mysqldriver.MySQLError
 	if errors.As(err, &myErr) {
 		return myErr.Number == 1213 || myErr.Number == 1205
+	}
+	return false
+}
+
+// isMissingBlobTable reports whether err says that the blob table does not
+// exist, in any of the supported dialects.
+func isMissingBlobTable(err error) bool {
+	var myErr *mysqldriver.MySQLError
+	if errors.As(err, &myErr) {
+		return myErr.Number == 1146 // ER_NO_SUCH_TABLE
+	}
+	var pgErr pgdriver.Error
+	if errors.As(err, &pgErr) {
+		return pgErr.Field('C') == "42P01" // SQLSTATE undefined_table
+	}
+	var liteErr *sqlite.Error
+	if errors.As(err, &liteErr) {
+		// SQLite has no code of its own for this, only the generic SQLITE_ERROR,
+		// so the message is all there is to go on.
+		return strings.Contains(liteErr.Error(), "no such table: puppet_ca_blobs")
 	}
 	return false
 }
