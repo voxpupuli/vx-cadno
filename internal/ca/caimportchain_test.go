@@ -359,6 +359,27 @@ var _ = Describe("ImportCACertificate and the parent CAs' CRLs", func() {
 		Expect(logged.String()).NotTo(ContainSubstring("Dropping"))
 	})
 
+	It("replaces the stale public key when finishing an import that stopped before writing it", func() {
+		storeCRLs(ours.crl(5, ourRevocation), root.crl(9, parentRevocation))
+		rekeyed := newChainCA("Our CA", newChainKey(), root)
+
+		backend.failKeyWrite = errors.New("disk full")
+		err := forceImport(rekeyed, root)
+		Expect(err).To(MatchError(backend.failKeyWrite))
+		Expect(err).To(MatchError(ContainSubstring("failed to write CA public key")))
+		Expect(err).To(MatchError(ContainSubstring("with --force to finish the import")))
+		Expect(storedPublicKey()).To(Equal(ours.key.Public()), "the public key is stale")
+		Expect(crlSignedBy(rekeyed.cert, storedCRLs()[0])).To(BeTrue(), "the CRL was written before it")
+
+		backend.failKeyWrite = nil
+		Expect(forceImport(rekeyed, root)).To(Succeed())
+		Expect(storedPublicKey()).To(Equal(rekeyed.key.Public()))
+		chain := storedCRLs()
+		Expect(chain).To(HaveLen(2))
+		Expect(crlSignedBy(rekeyed.cert, chain[0])).To(BeTrue())
+		Expect(serialsIn(chain[0])).To(Equal([]int64{ourRevocation}))
+	})
+
 	// None of our revocations can be in it, so there is nothing to refuse for.
 	It("drops a parent's CRL whose signature is damaged, and says so", func() {
 		damaged := editDER(string(encodeCRLChain([]*x509.RevocationList{root.crl(9, parentRevocation)})),

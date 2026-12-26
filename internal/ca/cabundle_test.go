@@ -368,6 +368,15 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			out, err := ca.ResignStoredCRL(ctx, store, []*x509.Certificate{myCA.CACert}, myCA.CAKey, time.Hour)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(out.Dropped).To(HaveLen(1))
+			otherBlock, _ := pem.Decode(other)
+			Expect(otherBlock).NotTo(BeNil())
+			Expect(out.Dropped[0].Raw).To(Equal(otherBlock.Bytes), "the other CA's CRL is the one dropped")
+			first, rest := pem.Decode(out.PEM)
+			Expect(first).NotTo(BeNil())
+			leading, err := x509.ParseRevocationList(first.Bytes)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(leading.CheckSignatureFrom(myCA.CACert)).To(Succeed(), "ours is what is published")
+			Expect(rest).To(BeEmpty())
 		})
 
 		It("fails rather than discarding a stored CRL it cannot parse", func() {

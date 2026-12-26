@@ -91,6 +91,7 @@ type importBackend struct {
 	beforeCRLLock func() // run once, as the crl lock is first asked for
 	refuseCRLLock error
 	failCRLWrite  error
+	failKeyWrite  error            // the public key
 	failRead      map[string]error // by storage key
 
 	touched []touch
@@ -140,6 +141,10 @@ func (b *importBackend) Put(ctx context.Context, key string, data []byte, kind s
 		}
 	case storage.KeyCACert:
 		b.record("wrote the CA certificate")
+	case storage.KeyCAPubKey:
+		if b.failKeyWrite != nil {
+			return b.failKeyWrite
+		}
 	}
 	return b.lockOrderObserver.Put(ctx, key, data, kind)
 }
