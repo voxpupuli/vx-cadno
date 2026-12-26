@@ -708,11 +708,13 @@ certificate that must answer to both its own name and an alias has to list
 both:
 
 ```bash
-vx-cadno generate --certname ca.example.com --ttl 8760h \
-  --dns ca.example.com,puppet.example.com --key-out ca_key.pem > ca.crt
+sudo -u puppet vx-cadno generate --certname ca.example.com --ttl 8760h \
+  --dns ca.example.com,puppet.example.com > ca.crt
 ```
 
-Omitting the certname there yields a certificate no client will accept for it.
+Omitting the certname from `--dns` yields a certificate no client will accept
+for it. There is no `--key-out` here because vx-cadno has to read a serving
+key: the key stays in the cadir, as `private/ca.example.com_key.pem`.
 
 `--ttl` is required. There is deliberately no default: a certificate minted this
 way is usually long-lived and privileged, and inheriting a multi-year built-in
