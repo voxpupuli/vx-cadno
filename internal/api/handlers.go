@@ -690,7 +690,7 @@ func (s *Server) handlePutStatusBySerial(w http.ResponseWriter, r *http.Request)
 			http.Error(w, err.Error(), http.StatusConflict)
 		case errors.Is(err, ca.ErrSerialStateUnknown):
 			// The guard could not run. Distinct from the case above because the
-			// remedy is different — wait for storage to recover, rather than
+			// remedy is different — look at the cause, and wait if it is storage, rather than
 			// decide the live certificate really should go — and answering both
 			// with the same bare status would send an operator to --force for a
 			// reason that was never the live-certificate guard. The CA builds

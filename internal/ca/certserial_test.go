@@ -19,10 +19,12 @@ package ca_test
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
 	"log/slog"
 	"math/big"
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -187,6 +189,147 @@ var _ = Describe("A stored certificate crypto/x509 cannot parse", func() {
 			Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())
 		},
 		Entry("by a plain generate", ca.GenerateOptions{}, "certificate already exists"),
-		Entry("by a forced one", ca.GenerateOptions{ReplaceExisting: true}, "cannot be parsed"),
 	)
+
+	It("is revoked and replaced by a forced generate while it is live", func() {
+		_, err := myCA.GenerateWithOptions(ctx, subject, ca.GenerateOptions{ReplaceExisting: true})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeTrue())
+		stored, err := store.GetCert(ctx, subject)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ca.SerialFromPEM(stored)).NotTo(Equal(unparseableSerial))
+		Expect(myCA.IsRevoked(ctx, subject)).To(BeFalse(), "the replacement is live")
+	})
+
+	// foreignCert has the serial of the stored one, but another CA certificate
+	// signed it, so nothing vouches for that serial.
+	foreignCert := func() []byte {
+		GinkgoHelper()
+		otherKey, otherCrt, _, err := testutil.GenerateTestCA()
+		Expect(err).NotTo(HaveOccurred())
+		certPEM, err := testutil.UnparseableCert(subject, unparseableSerial, otherCrt, otherKey)
+		Expect(err).NotTo(HaveOccurred())
+		return certPEM
+	}
+
+	It("is not replaced by a forced generate when the CA certificate did not sign it", func() {
+		foreign := foreignCert()
+		Expect(store.SaveCert(ctx, subject, foreign)).To(Succeed())
+
+		_, err := myCA.GenerateWithOptions(ctx, subject, ca.GenerateOptions{ReplaceExisting: true})
+		Expect(err).To(MatchError(And(ContainSubstring("cannot be parsed"),
+			ContainSubstring("or verified as signed by the CA certificate (crypto/rsa: verification error)"))))
+		Expect(store.GetCert(ctx, subject)).To(Equal(foreign))
+		Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())
+	})
+
+	// A plain generate replaces it, so a forced one must not be the stricter.
+	It("is replaced by a forced generate once revoked, whatever signed it", func() {
+		revoke()
+		Expect(store.SaveCert(ctx, subject, foreignCert())).To(Succeed())
+
+		_, err := myCA.GenerateWithOptions(ctx, subject, ca.GenerateOptions{ReplaceExisting: true})
+		Expect(err).NotTo(HaveOccurred())
+		stored, err := store.GetCert(ctx, subject)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ca.SerialFromPEM(stored)).NotTo(Equal(unparseableSerial))
+	})
+
+	// The inventory entries for the subject, oldest first. A clean deletes the
+	// stored certificate, so it has to revoke it whichever of these it finds.
+	Describe("when it is cleaned", func() {
+		const newest = "DEF456"
+		newestSerial := big.NewInt(0xDEF456)
+		var notAfter time.Time
+
+		list := func(serials ...string) {
+			GinkgoHelper()
+			_, err := store.PruneInventory(ctx, func(storage.InventoryEntry) bool { return false })
+			Expect(err).NotTo(HaveOccurred())
+			for _, s := range serials {
+				Expect(store.AppendInventory(ctx, storage.FormatInventoryLine(s,
+					time.Now().Add(-time.Hour), notAfter, subject))).To(Succeed())
+			}
+		}
+		listed := func() map[string]string {
+			GinkgoHelper()
+			entries, err := store.InventoryEntries(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			out := map[string]string{}
+			for _, e := range entries {
+				out[e.Serial] = e.NotAfter
+			}
+			return out
+		}
+
+		BeforeEach(func() {
+			// Past 2049, which RFC 5280 writes in another ASN.1 type.
+			notAfter = time.Date(2055, 6, 7, 8, 9, 10, 0, time.UTC)
+			certPEM, err := testutil.UnparseableCert(subject, unparseableSerial, cachedCrtPEM, cachedKeyPEM,
+				func(c *x509.Certificate) { c.NotAfter = notAfter })
+			Expect(err).NotTo(HaveOccurred())
+			Expect(store.SaveCert(ctx, subject, certPEM)).To(Succeed())
+		})
+
+		DescribeTable("is revoked, recorded and deleted",
+			func(serials ...string) {
+				list(serials...)
+
+				Expect(myCA.Clean(ctx, subject)).To(Equal(ca.CleanOutcome{Revoked: true, Deleted: true}))
+				Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeTrue(), "the stored certificate")
+				Expect(myCA.IsRevokedSerial(ctx, newestSerial)).To(
+					Equal(len(serials) > 0 && serials[len(serials)-1] == newest), "the other, if it is the newest on record")
+				Expect(store.HasCert(ctx, subject)).To(BeFalse())
+				// The date is what lets the CRL drop the serial once it expires.
+				want := HaveLen(len(serials))
+				if !slices.Contains(serials, "ABC123") {
+					want = HaveLen(len(serials) + 1)
+				}
+				Expect(listed()).To(And(want, HaveKeyWithValue("ABC123", notAfter.Format(storage.InventoryTimeFormat))))
+			},
+			Entry("when the inventory lists it as the newest", newest, "ABC123"),
+			Entry("when the inventory lists it, but not as the newest", "ABC123", newest),
+			Entry("when the inventory lists only another", newest),
+			Entry("when the inventory lists nothing"),
+		)
+
+		It("is kept when the CA certificate did not sign it, and its serial is left alone", func() {
+			foreign := foreignCert()
+			Expect(store.SaveCert(ctx, subject, foreign)).To(Succeed())
+			list(newest)
+
+			outcome, err := myCA.Clean(ctx, subject)
+			Expect(err).To(MatchError(ContainSubstring("serial ABC123 could not be verified as signed by the CA certificate")))
+			Expect(outcome).To(Equal(ca.CleanOutcome{Revoked: true}), "the newest one on record")
+			Expect(store.GetCert(ctx, subject)).To(Equal(foreign))
+			Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())
+			Expect(listed()).To(HaveLen(1))
+			Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(1)))
+		})
+	})
+
+	Describe("when a serial is revoked", func() {
+		BeforeEach(func() {
+			Expect(store.AppendInventory(ctx, storage.FormatInventoryLine("DEF456",
+				time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour), subject))).To(Succeed())
+		})
+
+		It("does not stand in the way of another of the subject's serials", func() {
+			Expect(myCA.RevokeSerial(ctx, "DEF456", false)).To(BeTrue())
+			Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())
+		})
+
+		It("is recognised as the certificate in use", func() {
+			Expect(myCA.RevokeSerial(ctx, "ABC123", false)).Error().To(MatchError(ca.ErrSerialIsCurrent))
+			Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())
+			Expect(myCA.RevokeSerial(ctx, "ABC123", true)).To(BeTrue())
+		})
+
+		It("does not vouch for its serial when the CA certificate did not sign it", func() {
+			Expect(store.SaveCert(ctx, subject, foreignCert())).To(Succeed())
+			Expect(myCA.RevokeSerial(ctx, "DEF456", false)).Error().To(MatchError(ca.ErrSerialStateUnknown))
+			Expect(myCA.IsRevokedSerial(ctx, big.NewInt(0xDEF456))).To(BeFalse())
+		})
+	})
 })

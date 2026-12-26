@@ -452,9 +452,14 @@ func (c *CA) storedCertSerialLocked(ctx context.Context, subject string) (string
 		if serial := SerialFromPEM(certPEM); c.revokedLocked(serial) {
 			return serialHexStr(serial), nil
 		}
-		return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v); remove it from "+
-			"the cadir (or with 'vx-cadno-ctl clean --certname %s', which needs a running server) "+
-			"and retry", subject, err, subject)
+		// Live, so its serial is about to be revoked, which cannot be undone.
+		raw, rawErr := verifyRawCert(certPEM, c.CACert)
+		if rawErr == nil {
+			return serialHexStr(raw.serial), nil
+		}
+		return "", fmt.Errorf("the stored certificate for %s cannot be parsed (%v), or verified as signed by "+
+			"the CA certificate (%v); remove it from the cadir (or with 'vx-cadno-ctl clean --certname %s', "+
+			"which needs a running server) and retry", subject, err, rawErr, subject)
 	}
 	return serialHexStr(cert.SerialNumber), nil
 }

@@ -320,15 +320,15 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 	if err != nil && !errors.Is(err, ErrSubjectUnknown) {
 		return "", revoked, err
 	}
-	cert := parseCertPEM(certPEM)
-	if cert == nil {
+	serial := SerialFromPEM(certPEM)
+	if serial == nil {
 		if err != nil {
 			return "", revoked, fmt.Errorf("the stored certificate cannot be parsed, so its serial is not known: %w", err)
 		}
 		return "", revoked, nil // not a credential, and the one on record is revoked
 	}
-	stored := serialHexStr(cert.SerialNumber)
-	if err == nil && sameSerial(newest, cert.SerialNumber) {
+	stored := serialHexStr(serial)
+	if err == nil && sameSerial(newest, serial) {
 		return "", revoked, nil
 	}
 
@@ -336,8 +336,25 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 	// it could be another subject's. This is also how a replica still holding a
 	// replaced CA certificate sees a certificate issued since, so it is an
 	// error rather than a certificate that needs no revoking.
-	if err := cert.CheckSignatureFrom(c.CACert); err != nil {
-		return "", revoked, fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be revoked: %w", stored, err)
+	var notBefore, notAfter time.Time
+	var proj *storage.CertProjection
+	if cert := parseCertPEM(certPEM); cert != nil {
+		if err := cert.CheckSignatureFrom(c.CACert); err != nil {
+			return "", revoked, fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be revoked: %w", stored, err)
+		}
+		notBefore, notAfter = cert.NotBefore, cert.NotAfter
+		p := certProjectionFor(cert, c.StatusFingerprintAlgorithms)
+		proj = &p
+	} else {
+		// crypto/x509 refuses it, but its holder can still use it, so it has to
+		// be revoked all the same (#893). Its entry gets no projection, as at
+		// startup.
+		raw, err := verifyRawCert(certPEM, c.CACert)
+		if err != nil {
+			return "", revoked, fmt.Errorf("serial %s could not be verified as signed by the CA certificate, "+
+				"so it cannot be revoked: %w", stored, err)
+		}
+		notBefore, notAfter = raw.notBefore, raw.notAfter
 	}
 	listed, err := c.Storage.SerialExists(ctx, stored)
 	if err != nil {
@@ -347,9 +364,8 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 		return "", revoked, fmt.Errorf("looking up serial %s in the inventory: %w", stored, err)
 	}
 	if !listed {
-		proj := certProjectionFor(cert, c.StatusFingerprintAlgorithms)
-		entry := storage.FormatInventoryLine(stored, cert.NotBefore, cert.NotAfter, subject)
-		if err := c.Storage.AppendInventoryRecord(ctx, entry, &proj); err != nil {
+		entry := storage.FormatInventoryLine(stored, notBefore, notAfter, subject)
+		if err := c.Storage.AppendInventoryRecord(ctx, entry, proj); err != nil {
 			c.crlUpdateFailures.Add(1)
 			return "", revoked, fmt.Errorf("adding serial %s to the inventory: %w", stored, err)
 		}
@@ -386,12 +402,13 @@ var ErrSerialUnknown = errors.New("serial number not found in inventory")
 var ErrSerialIsCurrent = errors.New("serial belongs to the certificate currently in use")
 
 // ErrSerialStateUnknown is returned by RevokeSerial when the certificate stored
-// for the serial's subject cannot be read, so it cannot be shown that revoking
-// the serial would not take a working credential out of circulation.
+// for the serial's subject cannot be read, or is one crypto/x509 refuses and the
+// CA certificate cannot be shown to have signed, so it cannot be shown that
+// revoking the serial would not take a working credential out of circulation.
 //
 // It is separate from ErrSerialIsCurrent because the remedy differs and the
-// operator cannot tell them apart otherwise: this one may clear on its own once
-// storage is healthy, and forcing past it revokes without the guard ever having
+// operator cannot tell them apart otherwise: when storage is the cause, this one
+// may clear on its own once storage is healthy, and forcing past it revokes without the guard ever having
 // run. It carries no wrapped storage error — those name paths, and this value
 // reaches the API response.
 var ErrSerialStateUnknown = errors.New("cannot determine whether the serial is the certificate currently in use")
@@ -488,10 +505,10 @@ func (c *CA) revokeSerialCheckedLocked(ctx context.Context, serial string, force
 				// well as the CLI, so it names the operation and mentions the
 				// flag only as a parenthetical, rather than telling an API
 				// caller to pass a flag that is not in the contract.
-				return false, fmt.Errorf("%w: the certificate stored for %s could not be read, so it cannot be "+
-					"shown that serial %s is not the one in use; retry once storage is healthy, or repeat "+
-					"the request with force set to revoke it without that check "+
-					"(vx-cadno-ctl: --force). See the server log for the cause",
+				return false, fmt.Errorf("%w: the certificate stored for %s could not be read, or its signature "+
+					"could not be verified, so it cannot be shown that serial %s is not the one in use. See the "+
+					"vx-cadno log for the cause. If it is storage, retry once storage is healthy; otherwise "+
+					"repeat the request with force set to revoke it without that check (vx-cadno-ctl: --force)",
 					ErrSerialStateUnknown, subject, serial)
 			}
 			slog.Warn("Revoking by serial without confirming the stored certificate",
@@ -542,7 +559,11 @@ func (c *CA) storedCertSerial(ctx context.Context, subject string) (string, erro
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return "", fmt.Errorf("parsing stored certificate for %s: %w", subject, err)
+		raw, rawErr := verifyRawCert(certPEM, c.CACert)
+		if rawErr != nil {
+			return "", fmt.Errorf("parsing stored certificate for %s: %w (reading its serial alone: %w)", subject, err, rawErr)
+		}
+		return serialHexStr(raw.serial), nil
 	}
 	return serialHexStr(cert.SerialNumber), nil
 }
