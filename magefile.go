@@ -9710,6 +9710,30 @@ func (Chart) Package() error {
 
 // -- test:* --------------------------------------------------------------------
 
+// goTestTimeout is how long any one package's tests may run before go test
+// kills them and prints every goroutine's stack. Set here because go test's own
+// default, 10m, is wrong twice over (#320):
+//
+//   - It equals the SQL backends' migration budget (sqlMigrationTimeout in
+//     internal/storage), so a spec stuck on the migration lock raced it, and
+//     losing meant a panic for the whole package instead of a failed spec.
+//   - internal/ca can need longer than that under -race on a busy machine, and
+//     a push has been refused for it with no spec failing.
+//
+// So it is the migration budget plus 20m, twice what that package had used when
+// it was killed. Raising it costs nothing until something hangs.
+//
+// .lefthook.yml repeats the value, since the hook runs without mage, and a spec
+// compares the two. Another keeps it under each CI test job's own limit, which
+// would otherwise end the job without the stacks.
+const goTestTimeout = "30m"
+
+// goTestArgs returns the arguments for a `go test` run bounded by
+// goTestTimeout. Every target that runs go test builds its command with it.
+func goTestArgs(args ...string) []string {
+	return append([]string{"test", "-timeout=" + goTestTimeout}, args...)
+}
+
 // unitTestExcludes lists packages omitted from the unit-test run. Keep this set
 // as small as possible: every entry is a package that runs NO coverage in CI.
 //
@@ -9756,7 +9780,7 @@ func unitTestPackages() ([]string, error) {
 // test:unit discovery cannot see it; this target is the canonical way to run
 // it, used by CI's check job and the pre-push hook.
 func (Test) Magefile() error {
-	return sh.RunV("go", "test", "-tags", "mage", ".")
+	return sh.RunV("go", goTestArgs("-tags", "mage", ".")...)
 }
 
 // Unit runs the unit test suite with coverage and the race detector, piping
@@ -9779,7 +9803,7 @@ func (Test) Unit() error {
 	// those guarantees, and without -race they can pass by coincidence over a
 	// genuine data race that only shows up as a corrupt CA under load. It
 	// costs roughly 15% on the slowest package.
-	testArgs := append([]string{"test", "-race", "-json", "-cover", "-coverprofile=coverage.out"}, pkgs...)
+	testArgs := append(goTestArgs("-race", "-json", "-cover", "-coverprofile=coverage.out"), pkgs...)
 	testCmd := exec.Command("go", testArgs...)
 	// -race needs cgo, which is on by default everywhere this runs -- but a
 	// developer who has exported CGO_ENABLED=0 would get a build failure
@@ -10434,7 +10458,7 @@ func (Test) BackendsRedisGo() error {
 	// CGO_ENABLED=0 default.
 	return sh.RunWithV(
 		map[string]string{"VX_CADNO_TEST_REDIS_ADDR": addr, "CGO_ENABLED": "1"},
-		"go", "test", "-tags", "redis_integration", "-race", "-count=1", "./internal/storage/...",
+		"go", goTestArgs("-tags", "redis_integration", "-race", "-count=1", "./internal/storage/...")...,
 	)
 }
 
@@ -10477,7 +10501,7 @@ func (Test) BackendsPostgres() error {
 	fmt.Println("Running PostgreSQL-backend integration tests...")
 	return sh.RunWithV(
 		map[string]string{"VX_CADNO_TEST_POSTGRES_DSN": dsn, "CGO_ENABLED": "1"},
-		"go", "test", "-tags", "postgres_integration", "-race", "-count=1", "./internal/storage/...",
+		"go", goTestArgs("-tags", "postgres_integration", "-race", "-count=1", "./internal/storage/...")...,
 	)
 }
 
@@ -10515,7 +10539,7 @@ func (Test) BackendsMySQL() error {
 	fmt.Println("Running MySQL-backend integration tests...")
 	return sh.RunWithV(
 		map[string]string{"VX_CADNO_TEST_MYSQL_DSN": dsn, "CGO_ENABLED": "1"},
-		"go", "test", "-tags", "mysql_integration", "-race", "-count=1", "./internal/storage/...",
+		"go", goTestArgs("-tags", "mysql_integration", "-race", "-count=1", "./internal/storage/...")...,
 	)
 }
 
@@ -10581,7 +10605,7 @@ func (Test) BackendsOpenBao() error {
 			"VX_CADNO_TEST_OPENBAO_SECRET_ID_FILE": secretIDFile,
 			"VX_CADNO_TEST_OPENBAO_KEY_NAME":       keyName,
 		},
-		"go", "test", "-tags", "openbao_integration", "-count=1", "./internal/signer/openbao/...",
+		"go", goTestArgs("-tags", "openbao_integration", "-count=1", "./internal/signer/openbao/...")...,
 	)
 }
 
@@ -10667,7 +10691,7 @@ path "transit/sign/test-*" { capabilities = ["update"] }
 func (Test) BackendsEtcd() error {
 	fmt.Println("Running etcd-backend integration tests...")
 	return sh.RunWithV(map[string]string{"CGO_ENABLED": "1"},
-		"go", "test", "-tags", "etcd_integration", "-race", "-count=1", "./internal/storage/...")
+		"go", goTestArgs("-tags", "etcd_integration", "-race", "-count=1", "./internal/storage/...")...)
 }
 
 // PuppetFIPS is like Puppet but compiles with GOEXPERIMENT=boringcrypto so the

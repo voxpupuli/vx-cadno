@@ -1932,8 +1932,8 @@ var _ = Describe("the pre-push hook wiring", func() {
 		}
 		const strip = "\n. .lefthook/lib/strip-git-env.sh\n"
 		Expect(runs).To(HaveLen(2))
-		Expect(runs).To(HaveKeyWithValue("race suite", HaveSuffix(strip+"go test -race ./...")))
-		Expect(runs).To(HaveKeyWithValue("magefile suite", HaveSuffix(strip+"go test -tags mage .")))
+		Expect(runs).To(HaveKeyWithValue("race suite", HaveSuffix(strip+"go test -race -timeout="+goTestTimeout+" ./...")))
+		Expect(runs).To(HaveKeyWithValue("magefile suite", HaveSuffix(strip+"go test -tags mage -timeout="+goTestTimeout+" .")))
 	})
 
 	// A floor, not the literal: raising min_version is fine, but anything

@@ -232,6 +232,13 @@ The pre-push hook (`.lefthook.yml`) is the one caller outside this table: it run
 `go test -race ./...` and `go test -tags mage .` directly rather than through a
 target. Both match their rows here — raced and unraced respectively.
 
+All of them, the hook included, pass `-timeout=30m`: the limit on one package's
+tests, after which `go test` prints every goroutine's stack and gives up. Go's
+default of 10 minutes is too short for `internal/ca` on a busy machine. The value
+is `goTestTimeout` in `magefile.go`, whose comment explains it, and a new target
+gets it by building its command with `goTestArgs`. Pass it yourself when you run
+`go test` by hand on a loaded machine.
+
 | Target | `go test` | `-race` | Why not |
 | --- | --- | --- | --- |
 | `mage test:unit` | yes | **yes** | — |

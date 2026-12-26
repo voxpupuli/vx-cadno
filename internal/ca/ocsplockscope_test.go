@@ -344,7 +344,7 @@ var _ = Describe("OCSP response signing and the CA lock", func() {
 		// CA lock" from the weaker "it holds only a read lock" — and running it
 		// in a goroutine with a bounded wait means a regression to either of
 		// those reports a failure here rather than deadlocking the suite until
-		// go test's default timeout.
+		// go test's timeout.
 		revoked := make(chan error, 1)
 		go func() { revoked <- myCA.Revoke(ctx, subject) }()
 		Eventually(revoked, 5*time.Second).Should(Receive(BeNil()),
