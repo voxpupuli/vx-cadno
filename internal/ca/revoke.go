@@ -298,6 +298,12 @@ func (c *CA) revokeLocked(ctx context.Context, subject string, unknownCause *err
 	return serialStr, revoked || added, nil
 }
 
+// keptRemedy ends the error of a clean that keeps a stored certificate it cannot
+// revoke. Repeating the clean fails the same way, so it names what can work. The
+// restart comes first because a replica still holding a replaced CA certificate
+// refuses good certificates issued since.
+const keptRemedy = ". The stored file was kept; if restarting vx-cadno does not clear this, remove it from storage by hand"
+
 // revokeStoredLocked revokes the certificate Clean is about to delete, certPEM,
 // as well as the newest one the inventory lists for subject. A nil error means
 // that both are on the CRL, so the stored one can be deleted.
@@ -323,7 +329,7 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 	serial := SerialFromPEM(certPEM)
 	if serial == nil {
 		if err != nil {
-			return "", revoked, fmt.Errorf("the stored certificate cannot be parsed, so its serial is not known: %w", err)
+			return "", revoked, fmt.Errorf("the stored certificate cannot be parsed, so its serial is not known: %w%s", err, keptRemedy)
 		}
 		return "", revoked, nil // not a credential, and the one on record is revoked
 	}
@@ -340,7 +346,8 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 	var proj *storage.CertProjection
 	if cert := parseCertPEM(certPEM); cert != nil {
 		if err := cert.CheckSignatureFrom(c.CACert); err != nil {
-			return "", revoked, fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be revoked: %w", stored, err)
+			return "", revoked, fmt.Errorf("serial %s was not signed by the CA certificate, so it cannot be "+
+				"revoked: %w%s", stored, err, keptRemedy)
 		}
 		notBefore, notAfter = cert.NotBefore, cert.NotAfter
 		p := certProjectionFor(cert, c.StatusFingerprintAlgorithms)
@@ -352,7 +359,7 @@ func (c *CA) revokeStoredLocked(ctx context.Context, subject string, certPEM []b
 		raw, err := verifyRawCert(certPEM, c.CACert)
 		if err != nil {
 			return "", revoked, fmt.Errorf("serial %s could not be verified as signed by the CA certificate, "+
-				"so it cannot be revoked: %w", stored, err)
+				"so it cannot be revoked: %w%s", stored, err, keptRemedy)
 		}
 		notBefore, notAfter = raw.notBefore, raw.notAfter
 	}

@@ -711,9 +711,10 @@ that does. With it off, the two differ as follows:
   inventory was lost or vx-cadno stopped between the two writes, vx-cadno adds
   the entry and revokes the certificate by its own serial, where
   [`PUT /certificate_status`](#certificate-status) answers `404`. It answers
-  `503` when it cannot: the stored file is not a readable certificate, or the CA
-  certificate did not sign it. If that lasts, and restarting vx-cadno does not
-  clear it, the file has to be removed from storage by hand.
+  `503` when it cannot: the stored file is not a readable certificate, or
+  vx-cadno cannot verify that the CA certificate signed it. If that lasts, and
+  restarting vx-cadno does not clear it, the file has to be removed from storage
+  by hand.
 
 After a `DELETE` the next CSR is accepted: with autosign enabled it is signed
 at once and the agent is back with a fresh, unrevoked certificate; with

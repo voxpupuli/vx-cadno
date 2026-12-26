@@ -219,7 +219,10 @@ var _ = Describe("A stored certificate crypto/x509 cannot parse", func() {
 
 		_, err := myCA.GenerateWithOptions(ctx, subject, ca.GenerateOptions{ReplaceExisting: true})
 		Expect(err).To(MatchError(And(ContainSubstring("cannot be parsed"),
-			ContainSubstring("or verified as signed by the CA certificate (crypto/rsa: verification error)"))))
+			ContainSubstring("or verified as signed by the CA certificate (crypto/rsa: verification error)"),
+			ContainSubstring("make sure that its serial ABC123 is revoked"),
+			// A clean makes the same check, so it would refuse too.
+			Not(ContainSubstring("vx-cadno-ctl clean")))))
 		Expect(store.GetCert(ctx, subject)).To(Equal(foreign))
 		Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())
 	})
@@ -300,7 +303,9 @@ var _ = Describe("A stored certificate crypto/x509 cannot parse", func() {
 			list(newest)
 
 			outcome, err := myCA.Clean(ctx, subject)
-			Expect(err).To(MatchError(ContainSubstring("serial ABC123 could not be verified as signed by the CA certificate")))
+			Expect(err).To(MatchError(And(
+				ContainSubstring("serial ABC123 could not be verified as signed by the CA certificate"),
+				HaveSuffix("if restarting vx-cadno does not clear this, remove it from storage by hand"))))
 			Expect(outcome).To(Equal(ca.CleanOutcome{Revoked: true}), "the newest one on record")
 			Expect(store.GetCert(ctx, subject)).To(Equal(foreign))
 			Expect(myCA.IsRevokedSerial(ctx, unparseableSerial)).To(BeFalse())

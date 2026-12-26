@@ -213,7 +213,7 @@ var _ = Describe("Clean of a certificate the inventory has no entry for", func()
 		expectKept := func(because string) {
 			GinkgoHelper()
 			_, err := myCA.Clean(ctx, subject)
-			Expect(err).To(MatchError(ContainSubstring(because)))
+			Expect(err).To(MatchError(And(ContainSubstring(because), HaveSuffix("remove it from storage by hand"))))
 			Expect(err).NotTo(MatchError(ca.ErrNotFound))
 			Expect(store.HasCert(ctx, subject)).To(BeTrue())
 			Expect(myCA.CleanFailures()).To(HaveKeyWithValue(ca.CleanStepRevoke, uint64(1)))
