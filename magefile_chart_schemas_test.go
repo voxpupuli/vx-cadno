@@ -91,11 +91,6 @@ var _ = Describe("the chart's schema location", func() {
 })
 
 var _ = Describe("the schema cache's key", func() {
-	It("is made of the pins in this file", func() {
-		Expect(schemaCacheOutputs()).To(HaveSuffix("\nkey=" +
-			schemaCacheKey(kubeconformInstall, chartSchemaLocation, kubeconformVersion, kubeconformFloorVersion) + "\n"))
-	})
-
 	// The key names the kubeconform kubeconformInstall installs, so it is only
 	// right while CI installs that one.
 	It("names the kubeconform CI installs", func() {
@@ -105,17 +100,25 @@ var _ = Describe("the schema cache's key", func() {
 		Expect(installs).To(HaveExactElements(kubeconformInstall))
 	})
 
+	// Each entry changes one pin in the inputs the printed key is made from, so
+	// leaving a pin out of them fails the entry that names it.
 	DescribeTable("changes with everything that decides what the cache holds",
-		func(install, location, version, floor string) {
-			Expect(schemaCacheKey(install, location, version, floor)).
-				NotTo(Equal(schemaCacheKey(kubeconformInstall, chartSchemaLocation, "1.37.0", "1.34.0")))
+		func(pin string) {
+			inputs := schemaCacheInputs()
+			printed := schemaCacheKey(inputs)
+			Expect(schemaCacheOutputs()).To(HaveSuffix("\nkey=" + printed + "\n"))
+
+			changed := make([]string, len(inputs))
+			for i, input := range inputs {
+				changed[i] = strings.ReplaceAll(input, pin, "another-pin")
+			}
+			Expect(changed).NotTo(Equal(inputs), "the key is made without this pin")
+			Expect(schemaCacheKey(changed)).NotTo(Equal(printed))
 		},
-		Entry("the kubeconform version", kubeconformInstall+"-next", chartSchemaLocation, "1.37.0", "1.34.0"),
-		Entry("the Kubernetes version", kubeconformInstall, chartSchemaLocation, "1.38.0", "1.34.0"),
-		Entry("the floor version", kubeconformInstall, chartSchemaLocation, "1.37.0", "1.35.0"),
-		Entry("the core schema commit", kubeconformInstall,
-			strings.Replace(chartSchemaLocation, coreSchemaCommit, strings.Repeat("0", 40), 1), "1.37.0", "1.34.0"),
-		Entry("the CRD schema commit", kubeconformInstall,
-			strings.Replace(chartSchemaLocation, crdSchemaCommit, strings.Repeat("0", 40), 1), "1.37.0", "1.34.0"),
+		Entry("the kubeconform version", kubeconformInstall),
+		Entry("the Kubernetes version", kubeconformVersion),
+		Entry("the floor version", kubeconformFloorVersion),
+		Entry("the core schema commit", coreSchemaCommit),
+		Entry("the CRD schema commit", crdSchemaCommit),
 	)
 })

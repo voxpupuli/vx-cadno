@@ -5344,21 +5344,25 @@ func (Chart) SchemaCache() {
 	fmt.Print(schemaCacheOutputs())
 }
 
-// schemaCacheOutputs is what chart:schemaCache prints. The kubeconform version
-// comes from the command that installs it, because a kubeconform built by `go
-// install` reports its version as "development", whichever one it is.
+// schemaCacheOutputs is what chart:schemaCache prints.
 func schemaCacheOutputs() string {
 	return "path=" + kubeconformCacheDir + "\n" +
-		"key=" + schemaCacheKey(kubeconformInstall, chartSchemaLocation,
-		kubeconformVersion, kubeconformFloorVersion) + "\n"
+		"key=" + schemaCacheKey(schemaCacheInputs()) + "\n"
 }
 
-// schemaCacheKey names a schema cache after everything that decides what is in
-// it, so that changing any of them starts an empty one. The schema location
-// carries the commits both sets of schemas are pinned to.
-func schemaCacheKey(install, location string, kubeVersions ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(
-		append([]string{install, location}, kubeVersions...), "\n")))
+// schemaCacheInputs is everything that decides what the schema cache holds. The
+// kubeconform version comes from the command that installs it, because a
+// kubeconform built by `go install` reports its version as "development",
+// whichever one it is. The schema location carries the commits both sets of
+// schemas are pinned to.
+func schemaCacheInputs() []string {
+	return []string{kubeconformInstall, chartSchemaLocation, kubeconformVersion, kubeconformFloorVersion}
+}
+
+// schemaCacheKey names a schema cache after its inputs, so that changing any of
+// them starts an empty one.
+func schemaCacheKey(inputs []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return "kubeconform-schemas-" + hex.EncodeToString(sum[:])
 }
 
