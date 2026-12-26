@@ -133,17 +133,7 @@ var _ = Describe("the serve command's /ocsp", func() {
 
 		BeforeEach(func() { metricsAddr = fmt.Sprintf("127.0.0.1:%d", freeLoopbackPort()) })
 
-		// Takes a Gomega so that Eventually retries a refused connection:
-		// the exporter binds in its own goroutine, unordered against READY=1.
-		// A direct call passes Default.
-		scrape := func(g Gomega) string {
-			resp, err := plainClient().Get("http://" + metricsAddr + "/metrics")
-			g.Expect(err).NotTo(HaveOccurred())
-			defer resp.Body.Close()
-			body, err := io.ReadAll(resp.Body)
-			g.Expect(err).NotTo(HaveOccurred())
-			return string(body)
-		}
+		scrape := func(g Gomega) string { return scrapeMetrics(g, metricsAddr) }
 
 		// Through the flag, which pins its overlay; the file and the
 		// environment are pinned in config_test.go.

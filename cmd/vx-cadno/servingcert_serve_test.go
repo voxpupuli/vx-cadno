@@ -592,19 +592,6 @@ func readConfigAddr(configPath string) (string, error) {
 	return net.JoinHostPort(cfg.Host, fmt.Sprint(cfg.Port)), nil
 }
 
-// freeLoopbackPort returns a loopback port that was free a moment ago. The
-// serve command takes its port from configuration and reports it back only as
-// written, so a spec has to choose one; the window between closing this
-// listener and the server binding it is the usual, accepted race.
-func freeLoopbackPort() int {
-	GinkgoHelper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	Expect(err).NotTo(HaveOccurred())
-	port := l.Addr().(*net.TCPAddr).Port
-	Expect(l.Close()).To(Succeed())
-	return port
-}
-
 // mintClientCert has the CA in caDir sign a certificate for subject and
 // returns it with its key, ready to present.
 func mintClientCert(caDir, subject string) tls.Certificate {

@@ -22,7 +22,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -445,10 +444,7 @@ var _ = Describe("the real launcher, with the passphrase only in the environment
 		emptyConfig := filepath.Join(dir, "empty.yaml")
 		Expect(os.WriteFile(emptyConfig, []byte("{}\n"), 0o600)).To(Succeed())
 
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		Expect(err).NotTo(HaveOccurred())
-		port := l.Addr().(*net.TCPAddr).Port
-		Expect(l.Close()).To(Succeed())
+		port := freeLoopbackPort()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		DeferCleanup(cancel)
@@ -489,9 +485,9 @@ var _ = Describe("the real launcher, with the passphrase only in the environment
 			}
 		})
 
-		// Up means the frontend's listener accepts. The launcher exiting first
-		// is the defect, and ends the wait at once with what it printed rather
-		// than running out the clock.
+		// Up means the frontend answers. The launcher exiting first is the
+		// defect, and ends the wait at once with what it printed rather than
+		// running out the clock.
 		Eventually(func() error {
 			select {
 			case <-done:
@@ -499,11 +495,7 @@ var _ = Describe("the real launcher, with the passphrase only in the environment
 					"the launcher exited (%v) before the frontend came up; output:\n%s", waitErr, out.String()))
 			default:
 			}
-			c, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 500*time.Millisecond)
-			if err != nil {
-				return err
-			}
-			return c.Close()
+			return frontendLive(port)
 		}, 90*time.Second, 250*time.Millisecond).Should(Succeed(),
 			"the frontend never started listening; launcher output:\n%s", &out)
 

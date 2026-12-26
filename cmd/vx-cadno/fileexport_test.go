@@ -21,9 +21,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -395,15 +393,7 @@ var _ = Describe("the serve command with file_export configured", func() {
 		Eventually(func() ([]byte, error) { return os.ReadFile(certPath) }).
 			WithTimeout(10 * time.Second).Should(Equal(wantCert))
 
-		scrape := func() (string, error) {
-			resp, err := http.Get("http://" + metricsAddr + "/metrics")
-			if err != nil {
-				return "", err
-			}
-			defer func() { _ = resp.Body.Close() }()
-			body, err := io.ReadAll(resp.Body)
-			return string(body), err
-		}
+		scrape := func(g Gomega) string { return scrapeMetrics(g, metricsAddr) }
 		for _, p := range []string{crlPath, certPath} {
 			Eventually(scrape).WithTimeout(10*time.Second).Should(MatchRegexp(
 				`(?m)^vx_cadno_file_export_syncs_total\{path="%s",result="success"\} [1-9]`,
