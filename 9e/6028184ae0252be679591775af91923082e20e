@@ -1,0 +1,25 @@
+cmd/vx-cadno/exportrootkey.go
+  s_d9d8ccbc47183a::t_a8d161f32c9e6a 76-77,199-203,256-262,264,310,337-339,377-378,414-418,423
+cmd/vx-cadno/exportrootkey_test.go
+  s_d9d8ccbc47183a::t_ed94d99585460e 250,391-393,400-433,436-438,440,557,758-770,790-801,928-932
+internal/storage/rootkey_test.go
+  s_d9d8ccbc47183a::t_48dd4b8beeb950 187
+internal/storage/storage.go
+  s_d9d8ccbc47183a::t_6a3592171919bf 1597-1599,1601-1610
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9e6028184ae0252be679591775af91923082e20e",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
