@@ -1,0 +1,21 @@
+internal/ca/rootca.go
+  s_d9d8ccbc47183a::t_b39270fa956a7c 59-64,151,174-177,184-190,201
+internal/ca/rootca_test.go
+  s_d9d8ccbc47183a::t_7142a4d6e7a399 346-372
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6c957436348d7ef26e408f3301502d9d253a7932",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
