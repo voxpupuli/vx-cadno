@@ -1,0 +1,26 @@
+internal/ca/rootcrl.go
+  s_1a648a7d27e875::t_163ebc36cfa019 346-347
+cmd/vx-cadno/root_crl_refresh_test.go
+  s_1a648a7d27e875::t_1475500af984d4 300-312
+internal/metrics/collector_test.go
+  s_1a648a7d27e875::t_1475500af984d4 659-669,671-674,678-680
+internal/ca/rootcrl_test.go
+  s_1a648a7d27e875::t_1475500af984d4 42-44,47-50,58,63-81,147-165,296-303,315,317-318,321,341,382-385,400,402,576,587-589,591-592,595-633,635,644-663,806-833
+  s_1a648a7d27e875::t_7731e78ec9657d 834
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fee6c956e0be21d6589719fd72ae15db63fa1ff",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
