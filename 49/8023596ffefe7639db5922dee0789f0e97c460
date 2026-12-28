@@ -1,0 +1,26 @@
+docs/api.md
+  s_44815f74ead387::t_c2259a062b0f7f 261-263
+internal/ca/signing.go
+  s_44815f74ead387::t_c2259a062b0f7f 1427-1433,1488-1494,1500-1517
+internal/ca/csrsubject_test.go
+  s_44815f74ead387::t_263681235151eb 210,215-245
+  s_44815f74ead387::t_a9bb4b639f32cb 246
+docs/upgrading.md
+  s_44815f74ead387::t_c2259a062b0f7f 156-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "498023596ffefe7639db5922dee0789f0e97c460",
+  "prompts": {},
+  "sessions": {
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
