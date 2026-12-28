@@ -1,0 +1,19 @@
+internal/outpath/outpath_test.go
+  s_1a648a7d27e875::t_0b582d8c30113d 22,95-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4441ed18b0a16a2776ce58a7701a6e737987acd",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
