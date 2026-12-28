@@ -1,0 +1,88 @@
+docs/api.md
+  s_44815f74ead387::t_0ff2664f5f0389 257-260,265,437
+  s_44815f74ead387::t_c2259a062b0f7f 261-262
+  s_44815f74ead387::t_e7039f2a062d4d 263-264,277-280,439,597-598,627,912
+  s_44815f74ead387::t_095c42c8c35c5d 277-280,439,597-598,627,912
+  s_bfc0a489f7ef30::t_1ad9e06206d9bf 347-358
+  s_bfc0a489f7ef30::t_fa0e356fd7ad9a 359
+internal/ca/csrsubject_test.go
+  s_44815f74ead387::t_400cefc0fa127c 1-29,30-137,139-196,198-205,207-210,248-283
+  s_44815f74ead387::t_263681235151eb 206,216-246
+  s_44815f74ead387::t_a9bb4b639f32cb 247
+  s_bfc0a489f7ef30::t_0f2ad6e59fdfd0 138,211-215
+  s_bfc0a489f7ef30::t_1ad9e06206d9bf 197
+internal/ca/signing.go
+  s_44815f74ead387::t_a0b6e7700e485e 851-856,1538-1542
+  s_44815f74ead387::t_c2259a062b0f7f 1445-1449,1534,1536-1537,1543,1545-1548
+  s_44815f74ead387::t_daedafffd6070e 1549
+  s_44815f74ead387::t_c4c5bbf43e224d 415-429,433-434,443,454-456,639-640,652,655-659,662,721,1443-1444,1450-1469,1493-1495,1513,1518-1519,1521-1522,1525-1526,1529-1533,1535,1544
+  s_44815f74ead387::t_908aadf81ad078 433-434,443,454-455
+  s_44815f74ead387::t_a1110354ac8580 415-429
+  s_44815f74ead387::t_eaac4ea422e5ed 456
+internal/ca/oids.go
+  s_44815f74ead387::t_bd2d1c2e6b53a1 27-30
+docs/upgrading.md
+  s_44815f74ead387::t_c2259a062b0f7f 156-158
+  s_44815f74ead387::t_0ff2664f5f0389 150-155,159-191
+  s_44815f74ead387::t_965794b7a9ab95 192-206,514-518
+  s_44815f74ead387::t_095c42c8c35c5d 192-206
+cmd/vx-cadno/generate_test.go
+  s_44815f74ead387::t_096244d8b8ff2a 167-183
+  s_44815f74ead387::t_767201d9e4cea7 167-183
+docs/configuration.md
+  s_44815f74ead387::t_781d7d8e3fce83 2154-2155
+  s_44815f74ead387::t_095c42c8c35c5d 2154-2155
+docs/migrating-from-puppet-server/differences.md
+  s_44815f74ead387::t_d8ed930387ac6c 232-238
+  s_44815f74ead387::t_095c42c8c35c5d 232-238
+docs/operator-cli.md
+  s_44815f74ead387::t_faf76634ddb2d4 839-840
+  s_44815f74ead387::t_095c42c8c35c5d 839-840
+  s_bfc0a489f7ef30::t_1ad9e06206d9bf 288-290
+internal/api/handlers.go
+  s_44815f74ead387::t_abddffeb3c52d4 392-395,968-977,1167-1170
+  s_44815f74ead387::t_908aadf81ad078 392-395,968-977,1167-1170
+internal/api/subjectlength_test.go
+  s_44815f74ead387::t_23d38c1f034da0 1-22,26,28-30,32-45,47-56,58-112,116-130,132-137,166
+  s_44815f74ead387::t_4197cf309dd810 119-121,123-124
+  s_44815f74ead387::t_767201d9e4cea7 1-22,26,28-30,32-45,47-56,58-112,116-118,122,125-130,132-137,166
+  s_bfc0a489f7ef30::t_28516c8180a670 23-25,27,31,46,57,113-115,131,138-164
+  s_bfc0a489f7ef30::t_b9999fddd2ed45 165
+internal/ca/csrlogging_test.go
+  s_44815f74ead387::t_f32c57674f2124 1-32,34-152,154-156,165-174,177-179
+  s_44815f74ead387::t_767201d9e4cea7 41-50,78
+  s_bfc0a489f7ef30::t_1ad9e06206d9bf 33,153,157-164,175-176
+internal/ca/subjectformat.go
+  s_44815f74ead387::t_6a7843b7a7aedd 22,35-37,63
+  s_44815f74ead387::t_908aadf81ad078 22,35,63
+  s_bfc0a489f7ef30::t_1ad9e06206d9bf 39-42,72-74
+internal/ca/subjectlength_test.go
+  s_44815f74ead387::t_86efed81ae70d4 1-21,22-69,87-160,169-174,175-176,178-201
+  s_44815f74ead387::t_767201d9e4cea7 1-21,22-69,87-160,169-174,175-176,178-201
+  s_bfc0a489f7ef30::t_1ad9e06206d9bf 161,164-168
+  s_bfc0a489f7ef30::t_28516c8180a670 70-86,162-163,177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfa1428751e56b2638a0d68a12645916bd20e3ee",
+  "prompts": {},
+  "sessions": {
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_bfc0a489f7ef30": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a60aa45f-3259-4ad9-9b24-02dc3baae84e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
