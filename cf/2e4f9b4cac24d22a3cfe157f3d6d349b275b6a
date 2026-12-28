@@ -1,0 +1,21 @@
+internal/signer/reissue_test.go
+  s_1a648a7d27e875::t_1475500af984d4 141-144,150-154,156,158-162,164,168-171
+internal/signer/signer.go
+  s_1a648a7d27e875::t_163ebc36cfa019 215-217,219-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cf2e4f9b4cac24d22a3cfe157f3d6d349b275b6a",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
