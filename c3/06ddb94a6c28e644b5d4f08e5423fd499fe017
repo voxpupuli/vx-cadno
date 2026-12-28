@@ -1,0 +1,19 @@
+internal/ca/csrsubject_test.go
+  s_bfc0a489f7ef30::t_0f2ad6e59fdfd0 139,215-219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c306ddb94a6c28e644b5d4f08e5423fd499fe017",
+  "prompts": {},
+  "sessions": {
+    "s_bfc0a489f7ef30": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a60aa45f-3259-4ad9-9b24-02dc3baae84e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
