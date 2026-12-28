@@ -1,0 +1,43 @@
+docs/upgrading.md
+  s_46751696a195be::t_86e6aee3c069ec 562-563
+docs/operator-cli.md
+  s_46751696a195be::t_e9fc0e3a54c9a7 1176-1178,1180
+docs/metrics.md
+  s_46751696a195be::t_ada476e122c4a8 699-702
+internal/audit/audit.go
+  s_46751696a195be::t_3e9603b110d93d 51-53
+mixin/tests-selector.yaml
+  s_46751696a195be::t_088f90eae6584f 44
+docs/configuration.md
+  s_46751696a195be::t_c6ba81cb70b983 3942,3953-3973
+  s_46751696a195be::t_074721db41d374 2172,2174-2177,3875,3881-3882,3912-3924
+docs/migrating-from-puppet-server/differences.md
+  s_46751696a195be::t_e53d4892d0704d 430-432
+  s_46751696a195be::t_689a73d072120d 427-429
+mixin/tests.yaml
+  s_46751696a195be::t_54b9e3b2ebe11d 253,295,316
+mixin/alerts.libsonnet
+  s_46751696a195be::t_bb062f249fcdb7 79
+docs/ca-key-security.md
+  s_46751696a195be::t_719972be4864f7 561,563,567-571
+cmd/vx-cadno/main.go
+  s_46751696a195be::t_6e18923d7f9ed0 837-840
+internal/api/operatorlog_test.go
+  s_46751696a195be::t_da971e7faa5000 226-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e28ab0565d187500cd1a8c9c3ca630ef91c6f20",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
