@@ -1,0 +1,26 @@
+internal/api/authbaseline_test.go
+  s_355981c1d7f0e2::t_ec08f27accbccb 930,936-946,977-979
+  s_355981c1d7f0e2::t_e647890dad17c3 137-138
+docs/metrics.md
+  s_355981c1d7f0e2::t_ec08f27accbccb 75-77
+docs/api.md
+  s_355981c1d7f0e2::t_ec08f27accbccb 8,877
+internal/metrics/metrics.go
+  s_355981c1d7f0e2::t_8aa0f948aedcd5 99,105,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d98188c511bd4aaee0f2d3c317a288bdcbe5f59",
+  "prompts": {},
+  "sessions": {
+    "s_355981c1d7f0e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "604c5ce8-4eda-4fc7-a9f2-34625f997214",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
