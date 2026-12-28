@@ -1,0 +1,23 @@
+docs/installing.md
+  s_44815f74ead387::t_a8cc1cefb3a88a 79-80,86-92,95-96,110-113
+  s_44815f74ead387::t_d6464fd0791e45 82-85
+  s_44815f74ead387::t_218f12e32ee3cb 81
+docs/systemd.md
+  s_44815f74ead387::t_d6464fd0791e45 304-312,315-316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "84a318ce5ab700ccd72966ec08fef2d0243cd231",
+  "prompts": {},
+  "sessions": {
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
