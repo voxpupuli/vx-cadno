@@ -1,0 +1,27 @@
+cmd/vx-cadno/fileexport_test.go
+  s_535d8525a6234a::t_fafd99564bcccb 90-96
+cmd/vx-cadno/managed_certs_config.go
+  s_535d8525a6234a::t_8ab7103f18c3fd 256-263
+cmd/vx-cadno/reserved_paths_test.go
+  s_535d8525a6234a::t_7c435e7a223995 406-407
+  s_535d8525a6234a::t_fafd99564bcccb 590-591,594-602
+  s_535d8525a6234a::t_ef328a5699e64d 603
+docs/configuration.md
+  s_535d8525a6234a::t_5029827704d85d 2469
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c34d96a5deb4e395bdfc0f8f5dc80f2b9d2e4b91",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
