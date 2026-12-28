@@ -1,0 +1,137 @@
+internal/testutil/singletier.go
+  s_d9d8ccbc47183a::t_2bebeac35779b9 1-90
+cmd/vx-cadno-ctl/migratekey_test.go
+  s_d9d8ccbc47183a::t_9c0588835f1ac2 180-235,351-469
+AGENTS.md
+  s_d9d8ccbc47183a::t_9c185f0692463b 298
+README.md
+  s_d9d8ccbc47183a::t_d212ab44f40b88 119,149
+cmd/vx-cadno/background_jobs.go
+  s_d9d8ccbc47183a::t_2cdaaefb4f5d23 54,102-107
+cmd/vx-cadno/background_jobs_test.go
+  s_d9d8ccbc47183a::t_b6afb154a14978 42,44,46
+cmd/vx-cadno/crl_chain_fetch_test.go
+  s_d9d8ccbc47183a::t_19de1188a7abce 39,59
+cmd/vx-cadno/crl_chain_serve_test.go
+  s_d9d8ccbc47183a::t_107af0309a09e5 35,49
+cmd/vx-cadno/fileexport_test.go
+  s_d9d8ccbc47183a::t_e00aa1d215328c 90-96
+cmd/vx-cadno/generate.go
+  s_d9d8ccbc47183a::t_476013858cede5 234,694,698-701
+cmd/vx-cadno/generate_test.go
+  s_d9d8ccbc47183a::t_83d62287a20c06 840-860
+cmd/vx-cadno/launcher_test.go
+  s_d9d8ccbc47183a::t_303b19e18d04aa 100
+cmd/vx-cadno/main.go
+  s_d9d8ccbc47183a::t_8eac0ed6e88c94 115-117,1629-1631,2269,2276,2279-2282,2288-2292,2306-2308,2332-2334,2337,2340,2343,2380,2383-2384,2394-2396,2401,2406,2408
+cmd/vx-cadno/root_crl_refresh.go
+  s_d9d8ccbc47183a::t_40b71a1aa077ed 1-106
+cmd/vx-cadno/root_crl_refresh_test.go
+  s_d9d8ccbc47183a::t_e45d036987e968 1-406
+cmd/vx-cadno/runtime.go
+  s_d9d8ccbc47183a::t_1d45ceedd12038 405,407-408,414-415
+cmd/vx-cadno/signerinit_test.go
+  s_d9d8ccbc47183a::t_08ef303a30242a 102,121,136,153,185,207,226
+docs/api.md
+  s_d9d8ccbc47183a::t_ef7608b809da0d 567
+docs/ca-key-security.md
+  s_d9d8ccbc47183a::t_e36f0af785fe5d 9,86-100,259-266,284-768,1113-1115
+docs/configuration.md
+  s_d9d8ccbc47183a::t_ef0336427395c6 14-15,33-35,248-249,933-938,2479,3833,3886
+docs/development/design-notes.md
+  s_d9d8ccbc47183a::t_9c60cbd39dea6a 141-148
+docs/development/locking.md
+  s_d9d8ccbc47183a::t_d246be1f804057 28-29,33,146-151,286,466-473
+docs/development/locking/tiers.md
+  s_d9d8ccbc47183a::t_5fd7bdf4252104 287,289-299,315
+docs/development/storage-internals.md
+  s_d9d8ccbc47183a::t_75e898ab0e1726 19,46,64-65,69-70,88,188
+docs/installing.md
+  s_d9d8ccbc47183a::t_82d12d8c8e5ab0 20-22
+docs/metrics.md
+  s_d9d8ccbc47183a::t_85bfaf7a1115ea 286,295-296,299,303-305,446-449,486-493
+docs/migrating-from-puppet-server.md
+  s_d9d8ccbc47183a::t_0fce35074420a3 164-183,251-257
+docs/migrating-from-puppet-server/differences.md
+  s_d9d8ccbc47183a::t_8b1e17e2a24044 12,24-28
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_d9d8ccbc47183a::t_ddf44abd179b6a 16-18
+docs/openbao-transit.md
+  s_d9d8ccbc47183a::t_3ad98d4815e9e3 202-206
+docs/upgrading.md
+  s_d9d8ccbc47183a::t_b5d27fe8a17306 27-65
+internal/audit/audit.go
+  s_d9d8ccbc47183a::t_307083ed3a2f1e 49-54
+internal/ca/bootstrap_twotier_test.go
+  s_d9d8ccbc47183a::t_d9541ac8645d08 1-885
+internal/ca/ca.go
+  s_d9d8ccbc47183a::t_34388ac565b9f0 103-109,225-235,329-336,437,439-446,663-671
+internal/ca/ca_test.go
+  s_d9d8ccbc47183a::t_4144c849b2835e 2182-2188,2191,2193,2196-2202,2204-2205,2207-2213,2215-2217,2219-2223,2225-2237,2239-2247
+internal/ca/cabundle_test.go
+  s_d9d8ccbc47183a::t_cc07e748dee48f 29,293-295,344-371,391
+internal/ca/crl.go
+  s_d9d8ccbc47183a::t_9437c6f5c8a14e 244-253
+internal/ca/crlchain.go
+  s_d9d8ccbc47183a::t_c2529882d8f090 209-217
+internal/ca/crlchain_test.go
+  s_d9d8ccbc47183a::t_298bf92a20159d 131,336,382,494
+internal/ca/crlchainfetch_test.go
+  s_d9d8ccbc47183a::t_630b1522eb037a 41,76,1067
+internal/ca/crlchainfile.go
+  s_d9d8ccbc47183a::t_36732d4bafb4e2 675
+internal/ca/crlchainfile_test.go
+  s_d9d8ccbc47183a::t_0e61ef5df98d06 43,152,728,841,1168
+internal/ca/crlyield.go
+  s_d9d8ccbc47183a::t_488b53ae9204c7 30-33,39-43,50
+internal/ca/crlyield_internal_test.go
+  s_d9d8ccbc47183a::t_05be0401c6574d 1689
+internal/ca/init.go
+  s_d9d8ccbc47183a::t_c410166b7e68da 26,28,35-37,43-46,60,177-180,196,211-218,241-244,249-250,268-272,282-285,358-360,362-370,382-394,420-445,516-563,576,580,619-634,678-698,718-724,737-740,742,745-785,789-793,799-800,805-808,822-830,835-865
+internal/ca/initreentrancy_test.go
+  s_d9d8ccbc47183a::t_7dd31f8cc13e7e 28,156-158,160,271-274
+internal/ca/lockorder_test.go
+  s_d9d8ccbc47183a::t_3ba33a77f494c4 247-249
+internal/ca/plaintextkeywarning_test.go
+  s_d9d8ccbc47183a::t_ad10b9ea802e4d 234-348
+internal/ca/rootca.go
+  s_d9d8ccbc47183a::t_ef2ea47a18d63b 1-300
+internal/ca/rootca_test.go
+  s_d9d8ccbc47183a::t_b135c9abfa2954 1-405
+internal/ca/rootcrl.go
+  s_d9d8ccbc47183a::t_813f25d39aa40b 1-387
+internal/ca/rootcrl_test.go
+  s_d9d8ccbc47183a::t_90e4cd9a875f7f 1-776
+internal/metrics/collector_test.go
+  s_d9d8ccbc47183a::t_d0b37e2c5eab19 36,205-207,649-652,658-668,701,878,929
+internal/signer/metrics_test.go
+  s_d9d8ccbc47183a::t_db9c88ce119508 325-326
+internal/signer/reissue_test.go
+  s_d9d8ccbc47183a::t_ecfa789e73f5f4 1-366
+internal/signer/signer.go
+  s_d9d8ccbc47183a::t_ce02e216853cd3 33,43,54,79-99,115-124,128-130,213-251,271,279,297,381,524-526,539-544,550,597-604,606-607,617-654
+mixin/README.md
+  s_d9d8ccbc47183a::t_5807de1e8eca3c 30-35
+mixin/alerts.libsonnet
+  s_d9d8ccbc47183a::t_a63e176fb68e55 598,628
+mixin/config.libsonnet
+  s_d9d8ccbc47183a::t_1aa6d125fac5f1 61-64
+mixin/tests.yaml
+  s_d9d8ccbc47183a::t_8600482adf1886 1759
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5ce5a461a8453afd8b1e46e3494c993525b3eccb",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
