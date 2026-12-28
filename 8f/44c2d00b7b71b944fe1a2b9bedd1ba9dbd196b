@@ -1,0 +1,25 @@
+docs/configuration.md
+  s_46751696a195be::t_074721db41d374 2172,2174-2177,3875,3881-3882,3912-3924
+docs/migrating-from-puppet-server/differences.md
+  s_46751696a195be::t_e53d4892d0704d 430-432
+docs/operator-cli.md
+  s_46751696a195be::t_e9fc0e3a54c9a7 1176-1178,1180
+internal/api/operatorlog_test.go
+  s_46751696a195be::t_da971e7faa5000 226-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f44c2d00b7b71b944fe1a2b9bedd1ba9dbd196b",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
