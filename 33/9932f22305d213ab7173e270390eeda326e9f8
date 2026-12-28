@@ -1,0 +1,21 @@
+docs/migrating-from-puppet-server.md
+  s_44815f74ead387::t_1f9592396a9822 434-437,598-599
+docs/migrating-from-puppet-server/differences.md
+  s_44815f74ead387::t_9809bab3801571 173-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "339932f22305d213ab7173e270390eeda326e9f8",
+  "prompts": {},
+  "sessions": {
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
