@@ -1,0 +1,25 @@
+docs/ca-key-security.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 583-591,609-619,622-624,678,681-686,894-899,947,959-963,965
+  s_1a648a7d27e875::t_b022b9e1feae72 620-621
+  s_1a648a7d27e875::t_a2b2fb6cffa399 625-626,948-950
+docs/backup-and-restore.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 8,46,74-76,78-81,130-131,136,399,462-465,470,486
+  s_1a648a7d27e875::t_b022b9e1feae72 9,49
+  s_1a648a7d27e875::t_a2b2fb6cffa399 10-11,137-139,400-401,409-412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c546a2eaadef567de72afb9d873edabcb24dc543",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
