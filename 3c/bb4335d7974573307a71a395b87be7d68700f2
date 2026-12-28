@@ -1,0 +1,26 @@
+docs/development/inventory-store/integrity.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 101
+docs/configuration.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 1001
+docs/api.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 72
+docs/metrics.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 323,347-349,351,353,355-356,361-363,1235,1241-1243,1248,1251-1252,1259-1262,1265-1268,1274-1277
+  s_1a648a7d27e875::t_b022b9e1feae72 352,1269-1273,1278-1280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3cbb4335d7974573307a71a395b87be7d68700f2",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
