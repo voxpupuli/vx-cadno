@@ -1,0 +1,33 @@
+docs/ca-key-security.md
+  s_535d8525a6234a::t_f8072ed0694a5b 85-86
+  s_535d8525a6234a::t_a78fa324266791 87-97
+  s_535d8525a6234a::t_456d1ac615c90a 98-99
+cmd/vx-cadno/launcher_test.go
+  s_535d8525a6234a::t_f8072ed0694a5b 100
+cmd/vx-cadno/main.go
+  s_535d8525a6234a::t_f8072ed0694a5b 2273
+internal/signer/reissue_test.go
+  s_535d8525a6234a::t_a78fa324266791 166
+  s_535d8525a6234a::t_624ec4b669370f 1-165,167-205
+internal/signer/metrics_test.go
+  s_535d8525a6234a::t_f8072ed0694a5b 325-326
+internal/signer/signer.go
+  s_535d8525a6234a::t_f8072ed0694a5b 52,77-97,124-126,209-233,253,261,279,363,583-618
+  s_535d8525a6234a::t_3ccb7fce237596 619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7ecfabb18c51aa879d25ce229ad5adad49b9b6da",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
