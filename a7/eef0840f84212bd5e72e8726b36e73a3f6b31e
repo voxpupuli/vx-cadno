@@ -1,0 +1,132 @@
+internal/ca/generate.go
+  s_44815f74ead387::t_ea740152c308db 245,373,417
+internal/api/handlers.go
+  s_2d63fcf69f3f0f::t_d8cae068170b96 1574,1577-1582
+  s_2d63fcf69f3f0f::t_fe5efdb75233dd 435,687-688,1176-1179,1976-1979,1981,1986
+  s_44815f74ead387::t_b1594679a4667a 35,39,432,728-731,742,1576,1972-1975,1980,1982-1983,1985,1987,1990-1991,1996,1998,2294-2300
+  s_44815f74ead387::t_a3b9adca8042f6 424-425,733-734,845-849,919-920,975-978,1104-1105,1184-1185,1965,1984,1988-1989,1992-1995,1997,1999-2002,2243-2244,2262,2293,2302-2305
+  s_d38d2310743c89::t_5ccd729898fb5b 434,2301
+  s_d38d2310743c89::t_5dca7b01ca838a 431,1575
+mixin/tests.yaml
+  s_2d63fcf69f3f0f::t_30fd74eb2c1eb2 253,295,316
+docs/ca-key-security.md
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 561-562
+  s_44815f74ead387::t_17ef34bc06bbc3 559-560
+  s_2d63fcf69f3f0f::t_fe5efdb75233dd 563-567,623-625
+internal/ca/lockorder_test.go
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 106,246-247
+  s_44815f74ead387::t_ee0579e9690d68 495-498
+  s_2d63fcf69f3f0f::t_d7326668158cfe 26,33,778-815,892-901
+  s_2d63fcf69f3f0f::t_30fd74eb2c1eb2 94-96
+  s_44815f74ead387::t_a986e479642cda 35,37,39,466-494,499-503,693-775
+  s_44815f74ead387::t_20b770db8ceec9 776-777
+  s_2d63fcf69f3f0f::t_a1f2b2658aaaf9 591-592,631-643
+docs/configuration.md
+  s_44815f74ead387::t_17ef34bc06bbc3 3862-3880,3886-3888,3913-3914,3929,3941-3943
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 3882-3883,3889-3912
+  s_2d63fcf69f3f0f::t_fe5efdb75233dd 3884
+  s_d38d2310743c89::t_8f41f02b5ccc45 3881,3885
+internal/api/auth.go
+  s_d38d2310743c89::t_7279a2866643c9 311-313
+docs/migrating-from-puppet-server.md
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 597-601
+docs/migrating-from-puppet-server/differences.md
+  s_44815f74ead387::t_17ef34bc06bbc3 409-419,428-432
+  s_d38d2310743c89::t_6341f2b0304717 420-426
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 427
+docs/upgrading.md
+  s_44815f74ead387::t_992655afa647c5 549-553,557-560,562-563
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 561
+  s_44815f74ead387::t_19ca437b4f17fa 554-556
+docs/metrics.md
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 697-700
+internal/ca/signing.go
+  s_44815f74ead387::t_a3b9adca8042f6 1141,1436-1445,1458-1460,1462-1463
+  s_44815f74ead387::t_11d67f9024de2c 1554,1619,1632,1816,1874,1915,2040,2065,2087
+  s_44815f74ead387::t_9d04da0aa677d4 525,529,536,550,554,561,724,839,917-920,944,1121-1140,1143-1145,1210,1218
+  s_d38d2310743c89::t_31c59259f91ea5 1255-1257,1319
+mixin/alerts.libsonnet
+  s_2d63fcf69f3f0f::t_30fd74eb2c1eb2 79
+  s_44815f74ead387::t_17ef34bc06bbc3 59-63
+docs/development/locking/tests.md
+  s_d38d2310743c89::t_a5a1905c7623ce 182,216-221
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 259-260
+internal/audit/audit_test.go
+  s_44815f74ead387::t_a986e479642cda 119-121
+  s_d38d2310743c89::t_5fb679674ec515 42-44
+internal/ca/managedcert.go
+  s_44815f74ead387::t_e1eef71a2eabb1 1021,1076,1080,1262,1295
+internal/ca/operatorrenew.go
+  s_44815f74ead387::t_473b2bb10f6519 132,177,207
+internal/api/operatorlog_test.go
+  s_44815f74ead387::t_2adae7c8c262f8 1-29,31-133,162-194,202-247,249-251,253-254,271,273-281,283-285,287-288,290-293,295-296,298-299,301-306,308-312,314-318,330-341,343-351,353-354,362-364,366-372,374-375,377-379,381-383,417-422,424-425,436-520,528-534,572-579
+  s_44815f74ead387::t_a986e479642cda 134-135,137-147,152-161,248,252,270,272,282,286,289,294,297,300,307,313,342,352,355-361,365,373,376,380,416,423,426-435
+  s_2d63fcf69f3f0f::t_e96a320fa95a95 570-571
+  s_2d63fcf69f3f0f::t_d7326668158cfe 30,255-269,320,322-329,384-414
+  s_2d63fcf69f3f0f::t_a1f2b2658aaaf9 136,148-151,195-201,521-527,535-569
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 319,321
+  s_2d63fcf69f3f0f::t_f33889e29150ba 415
+internal/audit/audit.go
+  s_2d63fcf69f3f0f::t_fe5efdb75233dd 53-54
+  s_44815f74ead387::t_5386f6852ff839 55-56
+  s_2d63fcf69f3f0f::t_01fdbe75fe4f4d 49-52
+mixin/tests-selector.yaml
+  s_2d63fcf69f3f0f::t_30fd74eb2c1eb2 44
+docs/backup-and-restore.md
+  s_44815f74ead387::t_17ef34bc06bbc3 602
+  s_44815f74ead387::t_992655afa647c5 603-606
+cmd/vx-cadno/main.go
+  s_d38d2310743c89::t_48e4b4653efd6a 837-838
+internal/api/destructiveops_test.go
+  s_d38d2310743c89::t_1e1dfa1bbb9268 258,417,423-424,490
+internal/ca/ca_test.go
+  s_d38d2310743c89::t_28cf3b66c9c297 2089
+internal/ca/certindex_test.go
+  s_d38d2310743c89::t_f562860e305d68 373
+internal/ca/certserial_test.go
+  s_d38d2310743c89::t_95fab06a9678d5 282-286,313,332,341
+internal/ca/cleaninventory_test.go
+  s_d38d2310743c89::t_1d1f5982e32343 147,167,179,238,252,261,263,265
+internal/ca/interruptedissuance_test.go
+  s_d38d2310743c89::t_29e22c12686a4c 388,663
+internal/ca/lostreply_test.go
+  s_d38d2310743c89::t_81ed512b9db526 355,382
+internal/ca/revoke.go
+  s_d38d2310743c89::t_d88c0316171287 94-95,98,100,124
+internal/ca/revokesubject_test.go
+  s_d38d2310743c89::t_be777bc44aefcd 181,186,209,252,263,269,280,288,297,309,321,357,386,412,443,449,481,516,533
+internal/ca/supersede_test.go
+  s_d38d2310743c89::t_a33a107722b7d5 656,689
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a7eef0840f84212bd5e72e8726b36e73a3f6b31e",
+  "prompts": {},
+  "sessions": {
+    "s_2d63fcf69f3f0f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3a56198-3291-4ea2-bae1-86d6025d4b52",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_d38d2310743c89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30a8f65f-1f94-4e8f-95d1-f0565332f2da",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
