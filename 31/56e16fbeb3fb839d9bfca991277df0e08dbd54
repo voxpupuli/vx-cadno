@@ -1,0 +1,41 @@
+cmd/vx-cadno/generate_test.go
+  s_44815f74ead387::t_096244d8b8ff2a 167-183
+docs/api.md
+  s_44815f74ead387::t_e7039f2a062d4d 263-264,277-293,439,597-598,627,912
+docs/configuration.md
+  s_44815f74ead387::t_781d7d8e3fce83 2154-2155
+docs/migrating-from-puppet-server/differences.md
+  s_44815f74ead387::t_d8ed930387ac6c 232-238
+docs/operator-cli.md
+  s_44815f74ead387::t_faf76634ddb2d4 836-837
+docs/upgrading.md
+  s_44815f74ead387::t_965794b7a9ab95 192-206,514-518
+internal/api/handlers.go
+  s_44815f74ead387::t_abddffeb3c52d4 392-395,968-977,1167-1170
+internal/api/subjectlength_test.go
+  s_44815f74ead387::t_23d38c1f034da0 1-129
+internal/ca/csrlogging_test.go
+  s_44815f74ead387::t_f32c57674f2124 1-167
+internal/ca/signing.go
+  s_44815f74ead387::t_c4c5bbf43e224d 415-429,433-434,443,454-456,639-640,652,655-659,662,721,1443-1444,1450-1469,1493-1495,1513,1518-1519,1521-1522,1525-1526,1529-1533,1535,1544
+internal/ca/subjectformat.go
+  s_44815f74ead387::t_6a7843b7a7aedd 22,35-37,59
+internal/ca/subjectlength_test.go
+  s_44815f74ead387::t_86efed81ae70d4 1-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3156e16fbeb3fb839d9bfca991277df0e08dbd54",
+  "prompts": {},
+  "sessions": {
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
