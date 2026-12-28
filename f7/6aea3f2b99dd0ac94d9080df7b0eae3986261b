@@ -1,0 +1,23 @@
+docs/configuration.md
+  s_46751696a195be::t_cb69e209f8b0c0 3882
+internal/api/handlers.go
+  s_46751696a195be::t_98ae96c715f5ba 2292-2296
+internal/api/operatorlog_test.go
+  s_46751696a195be::t_c6734975f4f4e3 430-463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f76aea3f2b99dd0ac94d9080df7b0eae3986261b",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
