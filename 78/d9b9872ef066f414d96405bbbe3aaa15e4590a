@@ -1,0 +1,24 @@
+docs/operator-cli.md
+  s_535d8525a6234a::t_05113727ec6c60 348-349,447-458,469-470,582,850-851,855-862,865-869,880-881,887-889,931
+docs/storage-backends/ca-files.md
+  s_535d8525a6234a::t_05113727ec6c60 51-53
+docs/ca-key-security.md
+  s_535d8525a6234a::t_05113727ec6c60 340-366,458,696-712
+  s_535d8525a6234a::t_92004790e2957a 713
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "78d9b9872ef066f414d96405bbbe3aaa15e4590a",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

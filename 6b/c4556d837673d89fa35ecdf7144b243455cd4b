@@ -1,0 +1,32 @@
+internal/storage/filesystem.go
+  s_535d8525a6234a::t_8ab7103f18c3fd 62,238-239,254-255,271-272,277-279,283-292,295,315-318
+  s_535d8525a6234a::t_1da88fc7787422 78-80
+docs/development/storage-internals.md
+  s_535d8525a6234a::t_5029827704d85d 69-70
+internal/storage/overlay.go
+  s_535d8525a6234a::t_8ab7103f18c3fd 86-95,103-105,119-121,134-136,156
+internal/storage/rootkey_test.go
+  s_535d8525a6234a::t_fafd99564bcccb 150-194
+docs/storage-backends/ca-files.md
+  s_535d8525a6234a::t_5029827704d85d 49-50
+internal/storage/backend.go
+  s_535d8525a6234a::t_8ab7103f18c3fd 85-88
+internal/storage/spec.go
+  s_535d8525a6234a::t_8ab7103f18c3fd 294-299,312-314,320-323,327,329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6bc4556d837673d89fa35ecdf7144b243455cd4b",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

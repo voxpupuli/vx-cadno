@@ -1,0 +1,27 @@
+docs/ca-key-security.md
+  s_535d8525a6234a::t_4511b76a2590c4 652-653,664-665
+  s_535d8525a6234a::t_ffe7ccdf21803a 301-310,349-352,388-389,400-401,429-466,468,470-479,483,488,495-584,586-593,595-597,599-600,605-607,610-650,668-701
+  s_535d8525a6234a::t_e65c68a97d88f3 651,654-663,666-667
+  s_535d8525a6234a::t_6ae4917b4510a0 702
+docs/migrating-from-puppet-server.md
+  s_535d8525a6234a::t_ffe7ccdf21803a 170,253-254
+docs/storage-backends/ca-files.md
+  s_535d8525a6234a::t_ffe7ccdf21803a 113-115
+  s_535d8525a6234a::t_c9ad0c751e118b 116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5bb6ca260887170cc50b69c7888deea5e8ad7371",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

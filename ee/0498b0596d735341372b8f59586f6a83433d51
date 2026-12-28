@@ -1,0 +1,38 @@
+docs/storage-backends/ca-files.md
+  s_535d8525a6234a::t_ab4d003c52bffe 55-59
+internal/storage/storage.go
+  s_535d8525a6234a::t_ab4d003c52bffe 1608-1610,1612-1613,1615
+internal/storage/spec.go
+  s_535d8525a6234a::t_ab4d003c52bffe 307
+  s_535d8525a6234a::t_52d20a985a4567 340-341
+internal/storage/rootkey_test.go
+  s_535d8525a6234a::t_1e140bc4819fbb 151-153,155-177,180,182-187,189,193-195,197,201-203,212-225,231,234-242,245,249-250,254,267-279
+cmd/vx-cadno-ctl/migratekey_test.go
+  s_535d8525a6234a::t_41f61e871b749b 180-189,191-195,197-233
+docs/upgrading.md
+  s_535d8525a6234a::t_ab4d003c52bffe 48-50
+internal/ca/bootstrap_twotier_test.go
+  s_535d8525a6234a::t_1e140bc4819fbb 515,523-525,527,529,532-547
+  s_535d8525a6234a::t_00fcc6352f2694 548
+internal/storage/overlay.go
+  s_535d8525a6234a::t_ab4d003c52bffe 28-29,45-49,93-124,139-145,165-169,185-191,209-211,259-261,264-266
+cmd/vx-cadno/exportrootkey_test.go
+  s_535d8525a6234a::t_41f61e871b749b 45,877-884
+  s_535d8525a6234a::t_1e140bc4819fbb 842-876,885-887
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ee0498b0596d735341372b8f59586f6a83433d51",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

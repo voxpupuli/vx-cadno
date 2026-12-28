@@ -1,0 +1,24 @@
+docs/ca-key-security.md
+  s_535d8525a6234a::t_50cbf8416143d3 345-346
+docs/operator-cli.md
+  s_535d8525a6234a::t_50cbf8416143d3 443
+  s_535d8525a6234a::t_9f75faf2db8869 444-445
+cmd/vx-cadno-ctl/main.go
+  s_535d8525a6234a::t_c9ae659504a141 1016-1017
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "12348fd47bd29664b2d596081ff9a1611e5d3185",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

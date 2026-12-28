@@ -1,0 +1,27 @@
+docs/operator-cli.md
+  s_535d8525a6234a::t_c86b720eea8327 325-326,347-351,442-462
+  s_535d8525a6234a::t_46866cad4c4ace 463
+cmd/vx-cadno-ctl/setup_test.go
+  s_535d8525a6234a::t_14ff1667221b8f 400
+  s_535d8525a6234a::t_7511f44a793a72 22,28,271-399,401-476
+  s_535d8525a6234a::t_13fac82f58ff7e 477
+cmd/vx-cadno-ctl/main.go
+  s_535d8525a6234a::t_14ff1667221b8f 896,907-915,946-950,952,978-997,1005-1006,1011-1076
+  s_535d8525a6234a::t_f06df872874c02 1077
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e00d7cc1daf243463ba9af8ce790955be79d384",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

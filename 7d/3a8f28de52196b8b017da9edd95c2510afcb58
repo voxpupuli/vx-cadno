@@ -1,0 +1,30 @@
+internal/storage/migrate.go
+  s_535d8525a6234a::t_2fb154590b4f78 71-78,239-240,247-252,254-267,301-302,317-318
+docs/storage-backends/migrating.md
+  s_535d8525a6234a::t_5029827704d85d 120-121
+cmd/vx-cadno-ctl/migrate.go
+  s_535d8525a6234a::t_5029827704d85d 40,114-116
+  s_535d8525a6234a::t_2fb154590b4f78 199,203,205,230-235
+cmd/vx-cadno-ctl/migratekey_test.go
+  s_535d8525a6234a::t_fafd99564bcccb 295-413
+internal/storage/migrate_test.go
+  s_535d8525a6234a::t_7c435e7a223995 458,461-463,467-469,476,484-499,509,524
+docs/operator-cli.md
+  s_535d8525a6234a::t_5029827704d85d 426
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7d3a8f28de52196b8b017da9edd95c2510afcb58",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

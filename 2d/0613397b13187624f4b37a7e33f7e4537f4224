@@ -1,0 +1,50 @@
+internal/ca/rootcrl_test.go
+  s_535d8525a6234a::t_236d93689e9d97 1-295,297-306,308-448
+  s_535d8525a6234a::t_83411ee1f7ecf8 296,307
+internal/ca/initreentrancy_test.go
+  s_535d8525a6234a::t_83411ee1f7ecf8 270-273
+internal/ca/crl.go
+  s_535d8525a6234a::t_83411ee1f7ecf8 244,247-248
+internal/ca/crlchain.go
+  s_535d8525a6234a::t_83411ee1f7ecf8 209-210
+docs/metrics.md
+  s_535d8525a6234a::t_83411ee1f7ecf8 286,295-296,299,303-305
+internal/ca/rootca.go
+  s_535d8525a6234a::t_52c7fc0ef00a87 144-145,157-160
+  s_535d8525a6234a::t_70e4ec0908f111 161-162
+docs/development/locking/tiers.md
+  s_535d8525a6234a::t_8bdd1a20e5e0ca 289-299
+  s_535d8525a6234a::t_83411ee1f7ecf8 287,315
+internal/ca/crlyield_internal_test.go
+  s_535d8525a6234a::t_6c93a5d3aaf447 1689
+internal/ca/rootca_test.go
+  s_535d8525a6234a::t_06a442f1c79e6c 326-335
+internal/ca/crlyield.go
+  s_535d8525a6234a::t_83411ee1f7ecf8 30-31,42-43,51
+internal/ca/init.go
+  s_535d8525a6234a::t_6c93a5d3aaf447 171-174,190,212,276-279
+internal/ca/rootcrl.go
+  s_535d8525a6234a::t_83411ee1f7ecf8 71,80,98-100,104-106,111,115
+  s_535d8525a6234a::t_6c93a5d3aaf447 1-70,72-79,81-97,101-103,107-110,112-114,116-318
+docs/development/locking.md
+  s_535d8525a6234a::t_83411ee1f7ecf8 459-460
+internal/ca/ca.go
+  s_535d8525a6234a::t_83411ee1f7ecf8 425,428,430
+  s_535d8525a6234a::t_6c93a5d3aaf447 317-324,651-655
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2d0613397b13187624f4b37a7e33f7e4537f4224",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

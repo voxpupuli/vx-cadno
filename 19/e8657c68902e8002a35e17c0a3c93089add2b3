@@ -1,0 +1,57 @@
+docs/metrics.md
+  s_535d8525a6234a::t_7635858bea15fa 446-449
+docs/configuration.md
+  s_535d8525a6234a::t_7635858bea15fa 14-15,33-35,248-249,933-937
+  s_535d8525a6234a::t_2e56a5e118ea5c 938
+docs/storage-backends/ca-files.md
+  s_535d8525a6234a::t_7635858bea15fa 51-53,111-115
+  s_535d8525a6234a::t_07543c847a4347 116
+README.md
+  s_535d8525a6234a::t_7635858bea15fa 119,149
+docs/ca-key-security.md
+  s_535d8525a6234a::t_7635858bea15fa 9,280-482
+  s_535d8525a6234a::t_3723aee829a9b2 483
+docs/storage-backends.md
+  s_535d8525a6234a::t_7635858bea15fa 126-127,403-404
+docs/migrating-from-puppet-server.md
+  s_535d8525a6234a::t_7635858bea15fa 164-180,248-250,252
+  s_535d8525a6234a::t_009cb1f9640252 251
+  s_535d8525a6234a::t_58c413a26b149b 253
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_535d8525a6234a::t_7635858bea15fa 16-18
+docs/api.md
+  s_535d8525a6234a::t_7635858bea15fa 567
+docs/openbao-transit.md
+  s_535d8525a6234a::t_7635858bea15fa 202-206
+docs/upgrading.md
+  s_535d8525a6234a::t_009cb1f9640252 39
+  s_535d8525a6234a::t_7635858bea15fa 27-38,40-50
+  s_535d8525a6234a::t_e18f13fb4f2494 51
+AGENTS.md
+  s_535d8525a6234a::t_7635858bea15fa 298
+docs/operator-cli.md
+  s_535d8525a6234a::t_7635858bea15fa 446-448,450-451,459-461,465-467,822-824,860-865
+docs/migrating-from-puppet-server/differences.md
+  s_535d8525a6234a::t_7635858bea15fa 12,24-27
+  s_535d8525a6234a::t_6215d3d6249ab0 28
+docs/storage-backends/migrating.md
+  s_535d8525a6234a::t_7635858bea15fa 136-139
+docs/installing.md
+  s_535d8525a6234a::t_7635858bea15fa 20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "19e8657c68902e8002a35e17c0a3c93089add2b3",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

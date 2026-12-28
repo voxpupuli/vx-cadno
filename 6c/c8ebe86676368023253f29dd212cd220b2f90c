@@ -1,0 +1,34 @@
+internal/ca/rootcrl_test.go
+  s_535d8525a6234a::t_7f264850f024ee 312,316
+internal/ca/rootca.go
+  s_535d8525a6234a::t_e05a75b01c9681 45-49
+internal/ca/rootca_test.go
+  s_535d8525a6234a::t_7f264850f024ee 26-28,89-103
+  s_535d8525a6234a::t_780a786fc4b894 104
+mixin/config.libsonnet
+  s_535d8525a6234a::t_e05a75b01c9681 61-64
+docs/metrics.md
+  s_535d8525a6234a::t_9070fbf80d3f3d 486-493
+mixin/README.md
+  s_535d8525a6234a::t_9070fbf80d3f3d 30-35
+docs/ca-key-security.md
+  s_535d8525a6234a::t_e05a75b01c9681 309,330-337
+docs/migrating-from-puppet-server.md
+  s_535d8525a6234a::t_e05a75b01c9681 173-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6cc8ebe86676368023253f29dd212cd220b2f90c",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

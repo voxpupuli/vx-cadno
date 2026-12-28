@@ -1,0 +1,36 @@
+internal/ca/crl.go
+  s_535d8525a6234a::t_c31c97654b9e57 244-253
+internal/ca/crlchainfile.go
+  s_535d8525a6234a::t_c31c97654b9e57 675
+docs/development/locking.md
+  s_535d8525a6234a::t_c31c97654b9e57 460-466
+internal/ca/rootcrl_test.go
+  s_535d8525a6234a::t_a3137a6ad2a27e 28,42-43,46-48,53-58,229-230,232-263,265,272,407-440,496-503
+internal/ca/crlchain.go
+  s_535d8525a6234a::t_c31c97654b9e57 210-217
+mixin/alerts.libsonnet
+  s_535d8525a6234a::t_c31c97654b9e57 598,628
+internal/ca/crlyield.go
+  s_535d8525a6234a::t_c31c97654b9e57 39-40
+  s_535d8525a6234a::t_b1dd9e6de2ae41 31-33,41-43
+internal/ca/rootcrl.go
+  s_535d8525a6234a::t_b59d59f548e4a0 42-46
+  s_535d8525a6234a::t_c31c97654b9e57 225-232,234-236,241-242,281-285,290-296,301,308,318-321
+  s_535d8525a6234a::t_9781813f06607d 322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1367e302fe6b9096410d1190253f4df304a27d67",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

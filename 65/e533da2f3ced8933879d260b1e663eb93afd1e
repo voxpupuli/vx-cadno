@@ -1,0 +1,26 @@
+internal/outpath/outpath.go
+  s_535d8525a6234a::t_e88475ee309261 1-92
+cmd/vx-cadno-ctl/main.go
+  s_535d8525a6234a::t_a80e59ab295e2b 48
+  s_535d8525a6234a::t_e88475ee309261 1017,1019
+internal/outpath/outpath_test.go
+  s_535d8525a6234a::t_e88475ee309261 1-94
+internal/outpath/outpath_suite_test.go
+  s_535d8525a6234a::t_e88475ee309261 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "65e533da2f3ced8933879d260b1e663eb93afd1e",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

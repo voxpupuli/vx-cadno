@@ -1,0 +1,59 @@
+internal/storage/rootkey_test.go
+  s_535d8525a6234a::t_69c4595378ad7e 1-31,56-79,81-175
+  s_535d8525a6234a::t_e42f5d1d413051 32-55,80
+internal/storage/etcd.go
+  s_535d8525a6234a::t_36fb1280d544bf 140
+internal/storage/spec.go
+  s_535d8525a6234a::t_36fb1280d544bf 315-317
+internal/storage/overlay.go
+  s_535d8525a6234a::t_36fb1280d544bf 191-195,199,212-216,223-226,234
+  s_535d8525a6234a::t_222f66f22c8ed6 235
+internal/storage/redis.go
+  s_535d8525a6234a::t_36fb1280d544bf 169
+internal/storage/filesystem.go
+  s_535d8525a6234a::t_36fb1280d544bf 58,62,133-135,137,140-141,148-149
+docs/storage-backends/migrating.md
+  s_535d8525a6234a::t_81dbddb1db8396 135-137
+docs/development/storage-internals.md
+  s_535d8525a6234a::t_81dbddb1db8396 19,46,64-65,87,187
+internal/storage/backend.go
+  s_535d8525a6234a::t_36fb1280d544bf 71
+internal/storage/sql_mysql_integration_test.go
+  s_535d8525a6234a::t_e42f5d1d413051 90-93
+docs/storage-backends/ca-files.md
+  s_535d8525a6234a::t_81dbddb1db8396 46-50,105-106,108-117
+docs/storage-backends.md
+  s_535d8525a6234a::t_81dbddb1db8396 265,288-294,315-316,338
+internal/storage/etcd_unit_test.go
+  s_535d8525a6234a::t_69c4595378ad7e 101
+internal/storage/storage.go
+  s_535d8525a6234a::t_36fb1280d544bf 1253-1276,1541-1542,1544-1547,1592
+internal/storage/sql_postgres_integration_test.go
+  s_535d8525a6234a::t_e42f5d1d413051 152-155
+internal/storage/etcd_integration_test.go
+  s_535d8525a6234a::t_e42f5d1d413051 113-118
+internal/storage/migrate.go
+  s_535d8525a6234a::t_36fb1280d544bf 46
+internal/storage/redis_test.go
+  s_535d8525a6234a::t_69c4595378ad7e 557
+internal/storage/redis_integration_test.go
+  s_535d8525a6234a::t_e42f5d1d413051 85-88
+internal/storage/migrate_test.go
+  s_535d8525a6234a::t_69c4595378ad7e 41,68-70,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5fd4242cc2669429a61b409f2b20b4d8648bc0be",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

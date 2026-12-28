@@ -1,0 +1,23 @@
+internal/audit/audit.go
+  s_d9d8ccbc47183a::t_3b51125374a0aa 49-52
+internal/signer/reissue_test.go
+  s_d9d8ccbc47183a::t_2596af11fe94e7 28-29,32-33,36,140-177,249-325
+internal/signer/signer.go
+  s_d9d8ccbc47183a::t_03fa41f143199d 33,43,224,238-246,523-525,538-543,549
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "973f7ee0a5d0c319de688ffef5c56eb38dbe2ebd",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

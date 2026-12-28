@@ -1,0 +1,37 @@
+internal/signer/signer.go
+  s_535d8525a6234a::t_991e6fc4136204 115-122
+  s_535d8525a6234a::t_2d2acf408c0b56 113-114,229-232,592-593
+cmd/vx-cadno/background_jobs.go
+  s_535d8525a6234a::t_2d2acf408c0b56 54,102-106
+  s_535d8525a6234a::t_fd897474da408d 107
+cmd/vx-cadno/background_jobs_test.go
+  s_535d8525a6234a::t_b1a3efca000d38 42,44,46
+internal/signer/reissue_test.go
+  s_535d8525a6234a::t_b1a3efca000d38 29,109-113
+  s_535d8525a6234a::t_25ae11a6b4e6a5 114-120
+cmd/vx-cadno/root_crl_refresh.go
+  s_535d8525a6234a::t_2d2acf408c0b56 1-106
+cmd/vx-cadno/main.go
+  s_535d8525a6234a::t_2d2acf408c0b56 1629-1631,2269,2276,2279-2282,2288-2290,2306-2308,2332-2334,2337,2340,2343,2380,2383-2384,2394-2396,2401,2406,2408
+cmd/vx-cadno/signerinit_test.go
+  s_535d8525a6234a::t_b1a3efca000d38 102,121,136,153,185,207,226
+cmd/vx-cadno/root_crl_refresh_test.go
+  s_535d8525a6234a::t_b1a3efca000d38 1-358,360-373
+  s_535d8525a6234a::t_991e6fc4136204 359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b360eaa8d8f9a268c6ec8366d8c7ae54aa20d8a5",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

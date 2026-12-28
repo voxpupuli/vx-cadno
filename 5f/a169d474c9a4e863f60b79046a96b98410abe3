@@ -1,0 +1,48 @@
+internal/ca/ca.go
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 231-235
+docs/operator-cli.md
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 875-879
+internal/ca/rootcrl_test.go
+  s_d9d8ccbc47183a::t_0fb4b5e0bfc223 317-337,339-343,345-350,355-357,553-555,724-737
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 338,344,351-354
+  s_d9d8ccbc47183a::t_7839c27c191ba2 738
+cmd/vx-cadno/exportrootkey.go
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 262-263
+internal/ca/rootcrl.go
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 250,254-256,293-294,322-327,334-342
+docs/ca-key-security.md
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 259-264,323-328,462
+docs/configuration.md
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 3886
+internal/ca/initreentrancy_test.go
+  s_d9d8ccbc47183a::t_1bbad4d79c8ed1 271-274
+internal/audit/audit.go
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 50-53
+internal/signer/signer.go
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 236,597-603,605-606
+internal/signer/reissue_test.go
+  s_d9d8ccbc47183a::t_0fb4b5e0bfc223 22,161-185
+  s_d9d8ccbc47183a::t_319f0d0e25428d 186-187
+cmd/vx-cadno/exportrootkey_test.go
+  s_d9d8ccbc47183a::t_0fb4b5e0bfc223 422-457
+cmd/vx-cadno/root_crl_refresh_test.go
+  s_d9d8ccbc47183a::t_0fb4b5e0bfc223 271,284-285
+docs/development/design-notes.md
+  s_d9d8ccbc47183a::t_52e55b86da0e1d 141-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5fa169d474c9a4e863f60b79046a96b98410abe3",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
