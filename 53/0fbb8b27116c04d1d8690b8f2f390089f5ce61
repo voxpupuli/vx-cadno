@@ -1,0 +1,24 @@
+docs/migrating-from-puppet-server/why-switch.md
+  s_46751696a195be::t_0a182758330066 28,35-37
+docs/migrating-from-puppet-server/differences.md
+  s_46751696a195be::t_58535f2e271394 178,181-186
+  s_46751696a195be::t_762c3c4424c050 215-216,218
+test/contract/record/record_test.go
+  s_46751696a195be::t_896b68653e2026 63-66,87-89,234-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "530fbb8b27116c04d1d8690b8f2f390089f5ce61",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
