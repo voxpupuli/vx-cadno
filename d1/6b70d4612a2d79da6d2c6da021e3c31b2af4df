@@ -1,0 +1,30 @@
+docs/migrating-from-puppet-server/differences.md
+  s_46751696a195be::t_d3e598bfc14e6c 185-193,199
+  s_46751696a195be::t_3649a3710b91a2 200
+internal/api/authbaseline_test.go
+  s_46751696a195be::t_d776fd34c1dec7 676-677
+internal/api/handlers.go
+  s_46751696a195be::t_7c890417cc75da 284-286
+docs/api.md
+  s_46751696a195be::t_129157eb6bb0f5 678-682
+docs/upgrading.md
+  s_46751696a195be::t_87c32cfabfff61 255,258-265
+internal/api/auth.go
+  s_46751696a195be::t_f90242b1b6c02c 341-344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d16b70d4612a2d79da6d2c6da021e3c31b2af4df",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}

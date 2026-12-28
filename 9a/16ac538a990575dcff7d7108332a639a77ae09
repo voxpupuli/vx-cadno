@@ -1,0 +1,43 @@
+docs/migrating-from-puppet-server/why-switch.md
+  s_46751696a195be::t_0a182758330066 28,35-37
+docs/migrating-from-puppet-server/differences.md
+  s_46751696a195be::t_58535f2e271394 198-203
+  s_46751696a195be::t_762c3c4424c050 232-233,235
+  s_46751696a195be::t_22b6689da58584 177-194
+test/contract/record/record_test.go
+  s_46751696a195be::t_896b68653e2026 63-66,87-89,234-235
+internal/api/health_handler.go
+  s_46751696a195be::t_22b6689da58584 22-23,90-104
+docs/upgrading.md
+  s_46751696a195be::t_22b6689da58584 255-264
+internal/api/status_simple_test.go
+  s_46751696a195be::t_22b6689da58584 1-151
+internal/api/handlers.go
+  s_46751696a195be::t_22b6689da58584 284-289
+internal/api/auth_test.go
+  s_46751696a195be::t_22b6689da58584 1231-1234
+internal/api/authbaseline_test.go
+  s_46751696a195be::t_22b6689da58584 82-83,136-138,660-687,731,734-736,793,931-933,1240-1241
+docs/helm-chart/networking.md
+  s_46751696a195be::t_22b6689da58584 113
+docs/api.md
+  s_46751696a195be::t_22b6689da58584 676-697,704,734
+internal/api/auth.go
+  s_46751696a195be::t_22b6689da58584 341-347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9a16ac538a990575dcff7d7108332a639a77ae09",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
