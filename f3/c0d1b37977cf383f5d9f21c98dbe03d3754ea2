@@ -1,0 +1,25 @@
+docs/operator-cli.md
+  s_535d8525a6234a::t_f51916cc57a07d 503,505-506,527-528,537,558-562,740,802-912
+  s_535d8525a6234a::t_5d9a61bba07677 609
+  s_535d8525a6234a::t_d4d80501c77f67 913
+docs/development/locking.md
+  s_535d8525a6234a::t_f51916cc57a07d 28-29,33,146-151,286
+docs/configuration.md
+  s_535d8525a6234a::t_f51916cc57a07d 3823
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f3c0d1b37977cf383f5d9f21c98dbe03d3754ea2",
+  "prompts": {},
+  "sessions": {
+    "s_535d8525a6234a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf382a8-2116-4b08-a905-fd7265d2104b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
