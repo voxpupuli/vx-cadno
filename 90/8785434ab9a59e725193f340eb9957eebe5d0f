@@ -1,0 +1,28 @@
+docs/migrating-from-puppet-server.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 300-303,311-312
+README.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 152
+docs/development/locking/tiers.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 86-87,92
+docs/development/storage-internals.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 19
+docs/operator-cli.md
+  s_1a648a7d27e875::t_d13ddb4815ba4f 461-479
+  s_1a648a7d27e875::t_91b26cd803dacd 480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "908785434ab9a59e725193f340eb9957eebe5d0f",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
