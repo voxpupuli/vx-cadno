@@ -1,0 +1,26 @@
+internal/testutil/singletier.go
+  s_1a648a7d27e875::t_f555b2877d64ae 43-44,46,52,55
+internal/testutil/helpers.go
+  s_1a648a7d27e875::t_f555b2877d64ae 33,101-103,106-114,117-120,123-127,134,137-149,164
+internal/ca/initreentrancy_test.go
+  s_1a648a7d27e875::t_41ee0978fdf8d2 271-272
+internal/ca/rootca_test.go
+  s_1a648a7d27e875::t_41ee0978fdf8d2 234-243,265-266
+  s_1a648a7d27e875::t_6284e35bccb0a9 267-268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "141f18c6dba971fa7a6d03eca87a80b2b268dd6a",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
