@@ -1,0 +1,29 @@
+docs/ca-key-security.md
+  s_d9d8ccbc47183a::t_38935bc9c20868 260-266,463-468,1113-1115
+docs/configuration.md
+  s_d9d8ccbc47183a::t_efbf96b2bf400b 3885
+docs/development/design-notes.md
+  s_d9d8ccbc47183a::t_5bc1f8300f766a 141-144
+internal/audit/audit.go
+  s_d9d8ccbc47183a::t_7df3800661704e 51-54
+internal/ca/rootcrl.go
+  s_d9d8ccbc47183a::t_1f6268fcae7c41 323-327,329-330
+internal/signer/signer.go
+  s_d9d8ccbc47183a::t_2834c479bff060 597-603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a4df175b8e5f789305052cff629bf851a8b5f97b",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
