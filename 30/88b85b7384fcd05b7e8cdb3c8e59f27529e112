@@ -1,0 +1,32 @@
+README.md
+  s_44815f74ead387::t_d347c79a06b996 36-37
+  s_44815f74ead387::t_e22d005fbd9f01 19-22,111,124
+docs/migrating-from-puppet-server.md
+  s_44815f74ead387::t_0de97c44396244 4-5
+  s_44815f74ead387::t_1f9592396a9822 436-439,600-601
+docs/api.md
+  s_44815f74ead387::t_e22d005fbd9f01 855
+docs/migrating-from-puppet-server/differences.md
+  s_44815f74ead387::t_9809bab3801571 192-242
+  s_44815f74ead387::t_1f9592396a9822 3
+  s_44815f74ead387::t_e2828d4be44571 171-189
+docs/migrating-from-puppet-server/why-switch.md
+  s_44815f74ead387::t_0de97c44396244 1-42,45-72
+  s_44815f74ead387::t_e2828d4be44571 43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3088b85b7384fcd05b7e8cdb3c8e59f27529e112",
+  "prompts": {},
+  "sessions": {
+    "s_44815f74ead387": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0f2f1ec-36d4-41d4-b456-6a722fe27854",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
