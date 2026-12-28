@@ -1,0 +1,19 @@
+test/contract/record/record_test.go
+  s_46751696a195be::t_896b68653e2026 63-66,87-89,234-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "63da837f0e267ee3bd193fc355f0d3e1290946ca",
+  "prompts": {},
+  "sessions": {
+    "s_46751696a195be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cc161e25-dd5c-45fa-a01b-e5eefff5c947",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
