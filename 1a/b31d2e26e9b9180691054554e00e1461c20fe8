@@ -1,0 +1,24 @@
+internal/ca/ca_test.go
+  s_1a648a7d27e875::t_41ee0978fdf8d2 2182-2183,2185-2188
+internal/ca/bootstrap_twotier_test.go
+  s_1a648a7d27e875::t_41ee0978fdf8d2 245,256-263,282-284,307,390-413,523-540,591-597
+  s_1a648a7d27e875::t_603543811be425 598-599
+internal/ca/init.go
+  s_1a648a7d27e875::t_f555b2877d64ae 785,792,794,807,813,818,822,842-857,860,876,879
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1ab31d2e26e9b9180691054554e00e1461c20fe8",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
