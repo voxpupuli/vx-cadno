@@ -1,0 +1,19 @@
+cmd/vx-cadno/root_crl_refresh_test.go
+  s_d9d8ccbc47183a::t_ba696496e0d80f 41,377-405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "082bdc7890e062598d4bf980d40838a723befcb1",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
