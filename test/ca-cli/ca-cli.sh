@@ -1,11 +1,14 @@
 #!/bin/bash
 # The real `puppetserver ca` command, run against vx-cadno.
 #
-# vx-cadno promises the API that command uses. This runs its online commands
+# vx-cadno promises the API that command uses. This runs its API commands
 # over TLS and checks the exit status of each, which scripts branch on. After
 # those that change something it also checks what vx-cadno holds, read back over
 # the API rather than taken from what the command printed. `list` is checked by
 # what it printed.
+#
+# The command's offline commands edit the CA directory themselves. Those must
+# refuse while vx-cadno runs, and leave the directory as it was.
 #
 # It needs vx-cadno to itself, with TLS on and autosigning off, so it has a
 # topology of its own: test/compose-ca-cli.yml. The command comes from the
@@ -210,6 +213,38 @@ expect_listed() {  # what want ("state name" lines, sorted)
         || fail "  and lists $1" "got [$_got], want [$2]; the command said: $CA_OUT"
 }
 
+# -- Offline commands -----------------------------------------------------------
+# cadir_files prints a checksum for every file in the CA directory, as the
+# command sees it.
+cadir_files() { cli_sh 'cd /data && find . -type f -exec sha256sum {} + | sort -k 2' 2>&1; }
+
+expect_unchanged() {  # what cadir_files printed before the command
+    local _after
+    _after=$(cadir_files)
+    if [[ "$1" != *./ca_key.pem* ]]; then
+        # Two identical errors would differ in nothing, so show the first.
+        fail "  and leaves the CA directory as it was" "it could not be listed: $1"
+    elif [ "$_after" = "$1" ]; then
+        pass "  and leaves the CA directory as it was"
+    else
+        fail "  and leaves the CA directory as it was" \
+            "$(diff <(printf '%s\n' "$1") <(printf '%s\n' "$_after"))"
+    fi
+}
+
+# expect_offline_refusal runs an offline command, which must refuse because
+# vx-cadno said that it is running. Exit 1 alone would not show that.
+expect_offline_refusal() {  # argument...
+    local _before
+    _before=$(cadir_files)
+    ca "$@"
+    expect_exit "$* while vx-cadno runs" 1
+    [[ "$CA_OUT" == *"service is running"* ]] \
+        && pass "  because vx-cadno says it is running" \
+        || fail "  because vx-cadno says it is running" "the command said: $CA_OUT"
+    expect_unchanged "$_before"
+}
+
 # -- Start ---------------------------------------------------------------------
 "${_COMPOSE[@]}" down --volumes --timeout 2 >/dev/null 2>&1
 _out=$("${_COMPOSE[@]}" build vx-cadno 2>&1) \
@@ -228,10 +263,15 @@ $_ready || bail "vx-cadno starts" "not ready after 60 probes"
 
 # Give the command an ssldir laid out as an agent's would be: it reads the CA
 # certificate and the CRL from there too. The two identities share it, and each
-# has a configuration file that selects it by certname.
+# has a configuration file that selects it by certname. cadir is only for the
+# offline commands.
 copy() {  # path-in-vx-cadno path-in-cli
     "${_COMPOSE[@]}" exec -T vx-cadno cat "$1" </dev/null \
         | "${_COMPOSE[@]}" exec -T cli sh -c "umask 077; cat > $2 && [ -s $2 ]"
+}
+conf() {  # file-name certname port
+    cli_sh "printf '[main]\nssldir = $SSLDIR\ncertname = $2\nca_server = vx-cadno\nca_port = $3\ncadir = /data\n' \
+        > $SSLDIR/$1.conf"
 }
 cli_sh "mkdir -p $SSLDIR/certs $SSLDIR/private_keys $SSLDIR/public_keys" \
     || bail "the command's ssldir can be made"
@@ -240,8 +280,7 @@ copy /data/ca_crt.pem "$SSLDIR/certs/ca.pem" && copy /data/ca_crl.pem "$SSLDIR/c
 for n in cli-admin cli-ordinary; do
     copy "/tmp/tls/$n.pem" "$SSLDIR/certs/$n.pem" \
         && copy "/tmp/tls/$n.key" "$SSLDIR/private_keys/$n.pem" \
-        && cli_sh "printf '[main]\nssldir = $SSLDIR\ncertname = $n\nca_server = vx-cadno\nca_port = 8140\n' \
-            > $SSLDIR/$n.conf" \
+        && conf "$n" "$n" 8140 \
         || bail "the certificate for $n reaches the command"
 done
 
@@ -292,11 +331,11 @@ expect_exit "sign for a name with no request" 1
 expect_not_found "certificate request"
 
 # -- revoke ----------------------------------------------------------------------
-_serial=$(serial one)
+_serial_one=$(serial one)
 ca revoke --certname one
 expect_exit "revoke" 0
 expect_state revoked one
-expect_in_crl one "$_serial"
+expect_in_crl one "$_serial_one"
 
 request waiting
 ca revoke --certname waiting
@@ -367,6 +406,62 @@ ca revoke --certname timed
 expect_exit "revoke with a certificate that lacks pp_cli_auth" 1
 expect_refused
 expect_state signed timed
+
+# -- Offline commands while vx-cadno runs ----------------------------------------
+# migrate would move the directory, which a mount does not allow, so for that one
+# it is the message that shows it stopped in time.
+CA_AS=cli-admin
+expect_offline_refusal delete --certname timed
+expect_offline_refusal prune --remove-entries --certname one
+expect_offline_refusal generate --ca-client --certname offline
+expect_offline_refusal migrate
+
+# -- Offline commands that do not find vx-cadno ------------------------------------
+# With ca_server or ca_port wrong, the command does not learn that vx-cadno is
+# running, and mostly goes ahead. docs/migrating-from-puppet-server/differences.md
+# warns of each case here. They also show that the commands above would have
+# changed the directory, had they not refused. Last, because they do change it.
+_out=$(vx_sh '
+    openssl s_server -quiet -accept 8141 -www -cert /tmp/tls/vx-cadno.pem \
+        -key /tmp/tls/vx-cadno.key >/tmp/other.log 2>&1 &
+    vx-cadno --cadir=/tmp/plain --host=0.0.0.0 --port=8142 --no-tls-required >/tmp/plain.log 2>&1 &
+    for _ in $(seq 1 60); do
+        curl -sf --cacert /data/ca_crt.pem https://localhost:8141/ >/dev/null \
+            && [ "$(curl -s http://localhost:8142/status/v1/simple/ca)" = running ] && exit 0
+        sleep 0.5
+    done
+    cat /tmp/other.log /tmp/plain.log; exit 1' 2>&1) \
+    || bail "the other two servers start" "$(printf '%s' "$_out" | tail -5)"
+conf nothing cli-admin 8149 && conf other cli-admin 8141 && conf plain cli-admin 8142 \
+    || bail "the configuration for the other ports can be written"
+
+CA_AS=nothing
+ca delete --certname timed
+expect_exit "delete when nothing listens on ca_port" 0
+_out=$(cadir_files)
+[[ "$_out" == *./ca_key.pem* && "$_out" != *./signed/timed.pem* ]] \
+    && pass "  and deletes the certificate" \
+    || fail "  and deletes the certificate" "$_out"
+
+CA_AS=other
+ca prune --remove-entries --certname one
+expect_exit "prune when another HTTPS server answers" 0
+_out=$(cli_sh 'openssl crl -noout -text -in /data/ca_crl.pem' 2>&1)
+[[ "$_out" == *"Serial Number: "* ]] && ! grep -qiE "Serial Number: 0*${_serial_one#0}$" <<<"$_out" \
+    && pass "  and removes the entry from the CRL" \
+    || fail "  and removes the entry from the CRL" "serial [$_serial_one]; CRL: $_out"
+
+CA_AS=plain
+_out=$(cadir_files)
+ca generate --ca-client --certname offline
+expect_exit "generate --ca-client when vx-cadno serves plain HTTP" 1
+expect_unchanged "$_out"
+ca generate --ca-client --certname offline --force
+expect_exit "generate --ca-client --force when vx-cadno serves plain HTTP" 0
+_out=$(cadir_files)
+[[ "$_out" == *./signed/offline.pem* ]] \
+    && pass "  and writes the certificate to the CA directory" \
+    || fail "  and writes the certificate to the CA directory" "$_out"
 
 finish
 [ "$FAILURES" -eq 0 ]
