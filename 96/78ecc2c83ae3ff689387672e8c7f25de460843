@@ -1,0 +1,33 @@
+docs/api.md
+  s_d38d2310743c89::t_3761e3f8046f87 261-265
+internal/ca/csrsubject_test.go
+  s_d38d2310743c89::t_1a8753ef7556ed 258-281,284-285
+internal/ca/signing.go
+  s_7eb6dd25d965bd::t_95f859c6bd213a 853-858,1504-1523,1588
+docs/upgrading.md
+  s_d38d2310743c89::t_a255229c0378f0 166-170,188-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9678ecc2c83ae3ff689387672e8c7f25de460843",
+  "prompts": {},
+  "sessions": {
+    "s_7eb6dd25d965bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa3ba327a7df2659f",
+        "model": "unknown"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    },
+    "s_d38d2310743c89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30a8f65f-1f94-4e8f-95d1-f0565332f2da",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
