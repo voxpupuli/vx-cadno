@@ -1,0 +1,23 @@
+internal/ca/cabundle_test.go
+  s_d9d8ccbc47183a::t_6d7f9dd8453e1c 294
+internal/metrics/collector_test.go
+  s_d9d8ccbc47183a::t_02fc09ced6cb08 650-652
+internal/storage/rootkey_test.go
+  s_d9d8ccbc47183a::t_b2570fcb095aa4 234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "57240c882123c57bd792cb91dbea9a74844827c4",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
