@@ -1,0 +1,67 @@
+internal/storage/etcd_integration_test.go
+  s_d9d8ccbc47183a::t_ae24408e48aa6e 113-118
+docs/storage-backends/ca-files.md
+  s_d9d8ccbc47183a::t_776f840edee917 46-59,114-133
+internal/outpath/outpath_suite_test.go
+  s_d9d8ccbc47183a::t_d0779e2a4a3e51 1-29
+internal/outpath/outpath_test.go
+  s_d9d8ccbc47183a::t_73e8264584bed7 1-94
+internal/storage/rootkey_test.go
+  s_d9d8ccbc47183a::t_e904f244413595 1-385
+internal/storage/backend.go
+  s_d9d8ccbc47183a::t_327d086ca4ed34 71,85-88
+internal/storage/overlay.go
+  s_d9d8ccbc47183a::t_62a5afde8aacc0 28-29,45-49,93-134,139-145,149-151,165-172,185-194,209-211,217,259-261,264-266,276-280,284,297-301,308-311,319-320
+internal/storage/migrate.go
+  s_d9d8ccbc47183a::t_5561d88af9a4ba 46,71-78,167-177,250-251,258-263,265-278,312-313,328-329
+internal/storage/migrate_test.go
+  s_d9d8ccbc47183a::t_4a6be0e8eaf4a6 41,68-70,113,458,461-463,467-469,476,484-499,509,524
+internal/storage/sql_mysql_integration_test.go
+  s_d9d8ccbc47183a::t_a1a39a4fb14cbe 90-93
+internal/storage/sql_postgres_integration_test.go
+  s_d9d8ccbc47183a::t_1f4941c6f16eb1 152-155
+cmd/vx-cadno/managed_certs_config.go
+  s_d9d8ccbc47183a::t_d3da1d73ec39f0 256-263
+internal/storage/filesystem.go
+  s_d9d8ccbc47183a::t_56bc09a1ad21cc 58,62,78-80,136-138,140,143-144,151-152,238-239,254-255,271-272,277-279,283-292,295,315-318
+docs/storage-backends.md
+  s_d9d8ccbc47183a::t_7beb4cdb6b6db4 126-127,265,288-294,315-316,338,403-404
+internal/outpath/outpath.go
+  s_d9d8ccbc47183a::t_bb103902215fa2 1-106
+internal/storage/redis.go
+  s_d9d8ccbc47183a::t_29a88df8439f25 169
+cmd/vx-cadno-ctl/migrate.go
+  s_d9d8ccbc47183a::t_1120614d8644be 40-43,114-116,199,203,205,230-235
+internal/storage/etcd_unit_test.go
+  s_d9d8ccbc47183a::t_4a81b6473de788 101
+internal/storage/storage.go
+  s_d9d8ccbc47183a::t_7dce5848c95bf3 1253-1276,1541-1542,1544-1547,1592,1599-1629
+internal/storage/spec.go
+  s_d9d8ccbc47183a::t_0284c3dc710d0a 28-29,296-301,307,315-318,324-327,329-356,358
+internal/storage/redis_integration_test.go
+  s_d9d8ccbc47183a::t_df6e9e8d9f99ab 85-88
+internal/storage/redis_test.go
+  s_d9d8ccbc47183a::t_a9e0fdaefe38b7 557
+docs/storage-backends/migrating.md
+  s_d9d8ccbc47183a::t_9f6fdef4048cfd 120-121,136-139
+internal/storage/etcd.go
+  s_d9d8ccbc47183a::t_1a6b0ef1351d6e 140
+cmd/vx-cadno/reserved_paths_test.go
+  s_d9d8ccbc47183a::t_45d2a90437c434 406-407,590-591,594-603
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f833c5c8b2f1de24368a07fb91f64ee7d8c57256",
+  "prompts": {},
+  "sessions": {
+    "s_d9d8ccbc47183a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7b64815-8a30-4647-82b8-63303f39e986",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
