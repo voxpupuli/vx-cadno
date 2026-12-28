@@ -1,0 +1,27 @@
+mixin/README.md
+  s_1a648a7d27e875::t_9c1d3190952d2a 111-126,324,342-343
+mixin/alerts.libsonnet
+  s_1a648a7d27e875::t_9c1d3190952d2a 617-619,629
+mixin/config.libsonnet
+  s_1a648a7d27e875::t_9c1d3190952d2a 227-244,278-279
+  s_1a648a7d27e875::t_1747a2d761fc77 245-252,261-263
+mixin/tests.yaml
+  s_1a648a7d27e875::t_9c1d3190952d2a 1724-1728,1737,1755,1763-1795,1802,1804,1806,1809,1831-1851
+  s_1a648a7d27e875::t_6fe3e20e160721 1852
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e7994fe2b0aaa23df8b7ab7ff699f3d84082f2b",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
