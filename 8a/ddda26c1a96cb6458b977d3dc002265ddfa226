@@ -1,0 +1,25 @@
+internal/pkcs8enc/pkcs8enc_test.go
+  s_1a648a7d27e875::t_047d08384c6743 200
+  s_1a648a7d27e875::t_d132ed32463192 1-199,201-273
+internal/pkcs8enc/pkcs8enc.go
+  s_1a648a7d27e875::t_d132ed32463192 1-85,90-91,93,95,105-142,144-206
+  s_1a648a7d27e875::t_dd75e3d4cf7418 86-89,92,94,96-104,143
+internal/pkcs8enc/pkcs8enc_suite_test.go
+  s_1a648a7d27e875::t_d132ed32463192 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8addda26c1a96cb6458b977d3dc002265ddfa226",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
