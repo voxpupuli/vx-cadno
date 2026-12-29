@@ -1,0 +1,19 @@
+cmd/vx-cadno-ctl/setup_test.go
+  s_1a648a7d27e875::t_1d8fa0c4f7510c 479
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7625d3682bf6733c077df6464b8a6a2c53aa0e3e",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
