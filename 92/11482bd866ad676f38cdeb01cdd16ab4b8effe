@@ -1,0 +1,21 @@
+docs/storage-backends/ca-files.md
+  s_1a648a7d27e875::t_b1a02413230fa4 115-117
+docs/operator-cli.md
+  s_1a648a7d27e875::t_a6171a80a3993f 949-952
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9211482bd866ad676f38cdeb01cdd16ab4b8effe",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
