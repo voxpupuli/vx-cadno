@@ -78,6 +78,14 @@ cleanup() {
         printf '\n# Run failed (exit %d, %d failed assertions) -- service log follows\n' \
             "$_rc" "$FAILURES" >&2
         failure_log_dump vx-cadno "${_COMPOSE[@]}" >&2
+        # The two servers started late in the run log to files in the container.
+        # Neither file is there if the run ended before that.
+        # shellcheck disable=SC2016 # expanded by the container's shell
+        vx_sh 'for f in /tmp/other.log /tmp/plain.log; do
+            [ -f "$f" ] || continue
+            printf "# ---- last 50 lines of %s ----\n" "$f"
+            tail -n 50 "$f"
+        done' >&2 2>/dev/null
     fi
     "${_COMPOSE[@]}" down --volumes --timeout 2 >/dev/null 2>&1
 }
@@ -422,7 +430,7 @@ expect_offline_refusal migrate
 # warns of each case here. They also show that the commands above would have
 # changed the directory, had they not refused. Last, because they do change it.
 _out=$(vx_sh '
-    openssl s_server -quiet -accept 8141 -www -cert /tmp/tls/vx-cadno.pem \
+    openssl s_server -accept 8141 -www -cert /tmp/tls/vx-cadno.pem \
         -key /tmp/tls/vx-cadno.key >/tmp/other.log 2>&1 &
     vx-cadno --cadir=/tmp/plain --host=0.0.0.0 --port=8142 --no-tls-required >/tmp/plain.log 2>&1 &
     for _ in $(seq 1 60); do
@@ -455,6 +463,10 @@ CA_AS=plain
 _out=$(cadir_files)
 ca generate --ca-client --certname offline
 expect_exit "generate --ca-client when vx-cadno serves plain HTTP" 1
+[[ "$CA_OUT" == *"Failed connecting to https://vx-cadno:8142/status/v1/simple/ca"* \
+    && "$CA_OUT" == *"Could not determine whether Puppet Server is online."*"'--force' flag"* ]] \
+    && pass "  because it could not ask whether vx-cadno is running, and suggests --force" \
+    || fail "  because it could not ask whether vx-cadno is running, and suggests --force" "the command said: $CA_OUT"
 expect_unchanged "$_out"
 ca generate --ca-client --certname offline --force
 expect_exit "generate --ca-client --force when vx-cadno serves plain HTTP" 0
