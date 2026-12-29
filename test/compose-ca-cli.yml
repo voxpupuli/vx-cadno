@@ -24,6 +24,8 @@ services:
       dockerfile: test/Dockerfile.run
     image: vx-cadno-integ:latest
     hostname: vx-cadno
+    volumes:
+      - cadir:/data
     # Every certificate the suite starts with is made here, before vx-cadno
     # listens: its own, one that carries pp_cli_auth, and one that does not. No
     # name is on an allow list, so pp_cli_auth alone makes an administrator.
@@ -46,3 +48,11 @@ services:
     image: ghcr.io/openvoxproject/openvoxserver:9.3.0@sha256:5e8e253365193d004998b0e78ed0702698bec2a2e202c462a45a231fd5dd7a97
     entrypoint: ["sleep", "infinity"]
     init: true
+    # vx-cadno's own user in test/Dockerfile.run, so that nothing but the
+    # command's own check stops it editing the CA directory.
+    user: "65532:65532"
+    volumes:
+      - cadir:/data
+
+volumes:
+  cadir:
