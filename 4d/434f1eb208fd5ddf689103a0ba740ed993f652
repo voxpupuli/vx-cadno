@@ -1,0 +1,30 @@
+internal/ca/initreentrancy_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 41,68,84-85,93-99,143-144,295
+  s_1a648a7d27e875::t_a27c50872ec852 47-50,69,76-80,140-142,145,297-301
+  s_1a648a7d27e875::t_6d5c0fa1bf0417 146-147
+internal/storage/rootkey_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 111-130
+cmd/vx-cadno/launcher_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 81-84,104-107,130-139,273-274,315-316
+internal/ca/rootca_test.go
+  s_1a648a7d27e875::t_413d5289d5dadd 323-334,338-341,355
+  s_1a648a7d27e875::t_748c5b0e43c0d6 335-337,342-354,356-364
+internal/ca/rootcrl_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 82-95,161-168,328-356,477-516,621-637
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4d434f1eb208fd5ddf689103a0ba740ed993f652",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
