@@ -1,0 +1,23 @@
+docs/upgrading.md
+  s_1a648a7d27e875::t_0475e393412d9e 597-613
+  s_1a648a7d27e875::t_5f4c73da85db5e 614
+docs/metrics.md
+  s_1a648a7d27e875::t_0475e393412d9e 748
+  s_1a648a7d27e875::t_c158d173d70e06 749-751
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4f6f333c8b33719a09a50282774e2401a439d296",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
