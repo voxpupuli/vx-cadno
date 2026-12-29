@@ -1,0 +1,30 @@
+internal/ca/keyenc.go
+  s_1a648a7d27e875::t_3fa50e9758dbce 26,491-494,505-509,513-519
+cmd/vx-cadno/exportrootkey.go
+  s_1a648a7d27e875::t_3fa50e9758dbce 119-124
+  s_1a648a7d27e875::t_9098500f462ae9 125
+cmd/vx-cadno-ctl/main.go
+  s_1a648a7d27e875::t_3fa50e9758dbce 927-928
+internal/ca/keyenc_test.go
+  s_1a648a7d27e875::t_3fa50e9758dbce 412-415,420,426,433,441-444,448,451-476
+cmd/vx-cadno-ctl/setup_test.go
+  s_1a648a7d27e875::t_85aede47e48d7d 487-501,504-513
+cmd/vx-cadno/exportrootkey_test.go
+  s_1a648a7d27e875::t_155e6670680fb0 326-335,740-752
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "611de152f067e83eb4f3463109b25cc683d4e7ca",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
