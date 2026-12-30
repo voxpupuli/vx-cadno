@@ -1,0 +1,97 @@
+internal/ca/initreentrancy_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 41,68,84-85,93-99,143-144,295
+  s_1a648a7d27e875::t_a27c50872ec852 47-50,69,76-80,140-142,145,297-301
+  s_1a648a7d27e875::t_6d5c0fa1bf0417 146-147
+internal/storage/rootkey_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 111-130
+cmd/vx-cadno/launcher_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 81-84,104-107,130-139,273-274,315-316
+internal/ca/rootca_test.go
+  s_1a648a7d27e875::t_413d5289d5dadd 323-334,338-341,355
+  s_1a648a7d27e875::t_748c5b0e43c0d6 335-337,342-354,356-364
+internal/ca/rootcrl_test.go
+  s_1a648a7d27e875::t_748c5b0e43c0d6 82-95,161-168,328-356,477-516,621-637
+docs/upgrading.md
+  s_1a648a7d27e875::t_0475e393412d9e 597-613
+  s_1a648a7d27e875::t_5f4c73da85db5e 614
+docs/metrics.md
+  s_1a648a7d27e875::t_0475e393412d9e 748
+  s_1a648a7d27e875::t_c158d173d70e06 749-751
+docs/configuration.md
+  s_1a648a7d27e875::t_0475e393412d9e 229-230
+docs/ca-key-security.md
+  s_1a648a7d27e875::t_5a553355a62d44 499
+  s_1a648a7d27e875::t_aace0002e9f6d3 304
+  s_1a648a7d27e875::t_0475e393412d9e 297-303,305-309,473-474,495,504,522-525,723-724,743-744,749,754,942
+  s_1a648a7d27e875::t_d8c095b4e9647d 500-503,750-753
+  s_1a648a7d27e875::t_064d2adf8602e5 1097
+  s_1a648a7d27e875::t_0a38b911b30c6e 1098-1102,1105-1111,1115-1124,1134-1144,1155-1156,1171,1174-1186
+  s_1a648a7d27e875::t_d6945786850f2c 1103-1104,1172-1173
+  s_1a648a7d27e875::t_e9a2cdfba35503 1112-1114,1125-1133,1145-1154,1157-1170
+docs/operator-cli.md
+  s_1a648a7d27e875::t_348f1ed4fa98cf 993-994
+  s_1a648a7d27e875::t_0475e393412d9e 653-657,945-946,964-970,977-992,1000-1009,1014-1017
+  s_1a648a7d27e875::t_0bb2ead07006af 1023
+  s_1a648a7d27e875::t_d8c095b4e9647d 971-972,974-975,995-999,1018-1022
+  s_1a648a7d27e875::t_9bcfb1214b63d1 973,976
+  s_1a648a7d27e875::t_a6171a80a3993f 950-953
+  s_1a648a7d27e875::t_9d58bc7b72e5df 947-948
+  s_1a648a7d27e875::t_e9a2cdfba35503 1010-1013
+cmd/vx-cadno-ctl/setup_test.go
+  s_1a648a7d27e875::t_1d8fa0c4f7510c 496
+  s_1a648a7d27e875::t_25406a34ec7c7f 429-445
+docs/storage-backends/ca-files.md
+  s_1a648a7d27e875::t_b1a02413230fa4 115-117
+cmd/vx-cadno/exportrootkey.go
+  s_1a648a7d27e875::t_a2b1f4da7ca9d7 226,232-233
+  s_1a648a7d27e875::t_22ef451e74807b 227-228,231
+cmd/vx-cadno/exportrootkey_test.go
+  s_1a648a7d27e875::t_25406a34ec7c7f 681-682,685-686,688,704-706,708-709,711-713,715-717,719-721,724-726,729-730
+  s_1a648a7d27e875::t_a2b1f4da7ca9d7 707
+  s_1a648a7d27e875::t_4346fff5fbcf32 690-692,731-735
+  s_1a648a7d27e875::t_9d58bc7b72e5df 75-82,736-745
+  s_1a648a7d27e875::t_3c636e23bd6578 83-95,746-751
+  s_1a648a7d27e875::t_22ef451e74807b 23-24,40,46
+internal/pkcs8enc/pkcs8enc_test.go
+  s_1a648a7d27e875::t_a2b1f4da7ca9d7 181-182
+  s_1a648a7d27e875::t_25406a34ec7c7f 183-190,194-196,198-199
+  s_1a648a7d27e875::t_7f4ceaf506d0d0 191-193,197
+internal/ca/keyenc.go
+  s_1a648a7d27e875::t_ea2ecc1fe70405 150-152,154,157-165,252-256
+  s_1a648a7d27e875::t_064d2adf8602e5 373-375,385,399-402,407-416
+  s_1a648a7d27e875::t_22ef451e74807b 146-149,267,271
+internal/ca/bootstrap_twotier_test.go
+  s_1a648a7d27e875::t_4346fff5fbcf32 965-969,973-974,978-999
+  s_1a648a7d27e875::t_541ac7c12ca995 1000
+internal/ca/init.go
+  s_1a648a7d27e875::t_9d58bc7b72e5df 541-542,548
+cmd/vx-cadno/keypassphrase_test.go
+  s_1a648a7d27e875::t_95b8ce2f1fc6c4 204-232
+  s_1a648a7d27e875::t_3c636e23bd6578 233-235
+cmd/vx-cadno/runtime.go
+  s_1a648a7d27e875::t_c1f7f0698bfa58 341-344
+  s_1a648a7d27e875::t_064d2adf8602e5 336-337
+  s_1a648a7d27e875::t_37d5436f49b3b1 345-346
+internal/ca/keyenc_test.go
+  s_1a648a7d27e875::t_95b8ce2f1fc6c4 527-535,579-606
+internal/ca/caimportkey_test.go
+  s_1a648a7d27e875::t_3c636e23bd6578 223-227,231,237,239-242
+docs/backup-and-restore.md
+  s_1a648a7d27e875::t_0a38b911b30c6e 684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "08522a87a737657ce9f9646b7cb5724a5eb4c92b",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
