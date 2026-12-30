@@ -295,7 +295,7 @@ the inventory, in-memory caches) must follow
   rolling one, and from v1.0.0-beta2 a major release
   ([what the version number promises](docs/development/releasing/versioning.md#what-the-version-number-promises)).
 - Lock ordering is `subject:<name>` → `crl` → `c.mu`, plus `bootstrap` → `crl`
-  on the CA-import path and `bootstrap` → `hmac-key` on the migration path; all
+  on the CA-import and `export-root-key` paths and `bootstrap` → `hmac-key` on the migration path; all
   are one-way and `bootstrap` is never held with a subject lock. Lock names are a
   stable cross-replica protocol — never invent or rename one casually, and from
   v1.0.0-beta2 renaming one, or changing which named lock guards a mutation, needs a

@@ -69,7 +69,7 @@ The isolated signer is given up on after two minutes and an OpenBao signature af
 Once that wait passes 60 seconds the revocation fails on every backend, never as a late success. It fails in two different places, and the difference is visible in your monitoring:
 
 - On PostgreSQL, MySQL, etcd and Redis it reaches its cross-node acquisition with the deadline already spent and is rejected there, before any CRL work. Nothing is written and no counter moves.
-- On SQLite and the filesystem (the default) there is no *cross-node* acquisition to reject it. A wait behind another goroutine in this same process therefore proceeds into the CRL work still carrying the spent deadline, and fails on its first storage read instead. Nothing is written there either, but that failure *is* counted into `vx_cadno_crl_update_failures_total`. So on a single-node deployment a revocation that merely queued too long counts towards `VxCadnoCRLUpdateFailing`, which fires on a second failure within its window (see [storage-retry alerts](metrics.md#storage-retry-alerts)).
+- On SQLite and the filesystem (the default) there is no *cross-node* acquisition to reject it. A wait behind another goroutine in this same process therefore proceeds into the CRL work still carrying the spent deadline, and fails on its first storage read instead. Nothing is written there either, but that failure *is* counted into `vx_cadno_crl_update_failures_total`. So on a single-node deployment a revocation that merely queued too long counts towards `VxCadnoCRLUpdateFailing`, which fires on a third failure within its window (see [storage-retry alerts](metrics.md#storage-retry-alerts)).
 
 The one exception is a wait for a *different process on the same host*, such as a `vx-cadno-ctl` command or a second vx-cadno server. SQLite and the filesystem reject that at acquisition like the others, uncounted, with an error naming the lock. See [running a second process against a live store](storage-backends.md#running-a-second-process-against-a-live-store).
 
@@ -110,10 +110,11 @@ Nor is either status code a statement about [`vx_cadno_crl_update_failures_total
 > the `PUT` first, reads any `409` as an unsigned request and goes on to the
 > `DELETE`.
 >
-> The hourly CRL refresh on that replica is refused for the same reason,
-> so [`VxCadnoCRLUpdateFailing`](metrics.md#storage-retry-alerts) fires within
-> about an hour and a quarter (unless `disable_crl_refresh` is set), and
-> `VxCadnoCRLSyncFailing` within minutes.
+> The hourly CRL refresh on that replica is refused for the same reason, and so
+> is the root CRL refresh beside it, or the `crl_chain` job that takes its place.
+> So [`VxCadnoCRLUpdateFailing`](metrics.md#storage-retry-alerts) fires within
+> about 2¼ hours, or 1¼ if a revocation has already been refused (unless
+> `disable_crl_refresh` is set), and `VxCadnoCRLSyncFailing` within minutes.
 
 `GET` response:
 
@@ -564,7 +565,7 @@ Unlike `POST /sign`, an empty, absent or `null` `certnames` answers
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/certificate_revocation_list/ca` | Download the stored CRL PEM verbatim. When the store holds a CRL **chain** (imported with `--crl-chain`, or published from [`crl_chain.urls` or `crl_chain.file`](configuration.md#publishing-an-upstream-crl-chain)), the response is that whole chain, the CA certificate's own CRL first, so agents can check the full chain for revocation (Puppet's default `certificate_revocation = chain`). Ancestor CRLs are preserved across re-signing. vx-cadno never *issues* them, since it cannot re-sign another CA's list. With `crl_chain` configured, the published ancestors follow that source. It adds them and replaces them with newer copies. It removes one when the file stops listing it or an authoritative `crl_chain.urls` round stops serving it. Without `crl_chain` they stay as current as what was imported |
+| `GET` | `/certificate_revocation_list/ca` | Download the stored CRL PEM verbatim. When the store holds a CRL **chain** (imported with `--crl-chain`, or published from [`crl_chain.urls` or `crl_chain.file`](configuration.md#publishing-an-upstream-crl-chain)), the response is that whole chain, the CA certificate's own CRL first, so agents can check the full chain for revocation (Puppet's default `certificate_revocation = chain`). Ancestor CRLs are preserved across re-signing. The only one vx-cadno ever *re-issues* is the root certificate's, [while it stores the root key](ca-key-security.md#the-root-certificate-and-its-key); it cannot re-sign any other CA's list. With `crl_chain` configured, the published ancestors follow that source. It adds them and replaces them with newer copies. It removes one when the file stops listing it or an authoritative `crl_chain.urls` round stops serving it. Without `crl_chain` the others stay as current as what was imported |
 | `PUT` | `/certificate_revocation_list/ca` | Re-sign **the CA certificate's own** CRL with a fresh validity window (preserves all revocations, and every ancestor block unless `crl_chain.file` is set; with it, that file decides which ancestors are published). Admin-only. Returns the whole stored chain, the CA certificate's own CRL first. Returns `409 Conflict` when the stored CRL was not signed by the CA certificate this process loaded. The usual cause is a replaced CA certificate on an unrestarted replica, and the response body names the remedy |
 
 A `GET` answers `404 Not Found` when no CRL is stored, and `503 Service Unavailable` when storage could not be read. A `PUT` answers `503 Service Unavailable` when the re-sign was written but the CRL could not be read back to return it; the re-sign stands. Either way the cause is in the vx-cadno log rather than the response.

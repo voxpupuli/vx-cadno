@@ -83,13 +83,13 @@ flight — see its row below.
 
 | Lock name | Serialises | Taken by |
 | --- | --- | --- |
-| `bootstrap` | First-run CA generation; seeding supporting state (CRL/inventory/serial) for a mounted cert+key; creating a CA key with no certificate yet (`csr --create-key`); importing a CA certificate, with or without its key; whole-store migration | `CA.Init`, `CA.seedSupportingState`, `CA.LoadOrCreateCAKey`, `ImportCACertificate`, `ImportCAWithOptions` (and `ImportCA`, which calls it), `storage.MigrateService` (which reuses the name deliberately so a migration and a bootstrapping server exclude each other) |
-| `crl` | Every CRL read-modify-write (read entries → re-sign → write), **and** the pending-supersession list's read-modify-write, which has to be mutual with the revocations it schedules | `Revoke`, `RevokeSerial`, `ReissueCRL`, `RefreshCRLIfDue`, `CleanupExpiredCerts`, `RefreshCRLChainFile` (the `crl_chain.file` job, on every replica on a timer), `MergeFetchedUpstreamCRLs` (the `crl_chain.urls` job, on every replica on a timer; its network I/O happens before, outside the lock), `ImportCAWithOptions` (and `ImportCA`, which calls it), `ImportCACertificate`, `ReconcileSuperseded`, the revoke step inside `Clean` and `GenerateWithOptions`, and the retire step inside `Renew`, `AutoRenew`, `RenewStored`, `ReconcileManaged` — "retire" because only those four can defer it to the list; `Clean` and `GenerateWithOptions` always revoke inline. `ReconcileManaged` also revokes inline on one arm — a store write that fails *after* signing retires the certificate it just issued immediately, since nothing ever saw that key and no overlap is owed to anybody |
+| `bootstrap` | First-run CA generation; seeding supporting state (CRL/inventory/serial) for a mounted cert+key; creating a CA key with no certificate yet (`csr --create-key`); importing a CA certificate, with or without its key; copying out or deleting the stored root key; whole-store migration | `CA.Init`, `CA.seedSupportingState`, `CA.LoadOrCreateCAKey`, `ImportCACertificate`, `ImportCAWithOptions` (and `ImportCA`, which calls it), `vx-cadno export-root-key`, `storage.MigrateService` (which reuses the name deliberately so a migration and a bootstrapping server exclude each other) |
+| `crl` | Every CRL read-modify-write (read entries → re-sign → write), **and** the pending-supersession list's read-modify-write, which has to be mutual with the revocations it schedules | `Revoke`, `RevokeSerial`, `ReissueCRL`, `ReissueRootCRLNow` (`vx-cadno export-root-key --out`), `RefreshCRLIfDue`, `RefreshRootCRLIfDue` (only when the root CRL is due), `CleanupExpiredCerts`, `RefreshCRLChainFile` (the `crl_chain.file` job, on every replica on a timer), `MergeFetchedUpstreamCRLs` (the `crl_chain.urls` job, on every replica on a timer; its network I/O happens before, outside the lock), `ImportCAWithOptions` (and `ImportCA`, which calls it), `ImportCACertificate`, `ReconcileSuperseded`, the revoke step inside `Clean` and `GenerateWithOptions`, and the retire step inside `Renew`, `AutoRenew`, `RenewStored`, `ReconcileManaged` — "retire" because only those four can defer it to the list; `Clean` and `GenerateWithOptions` always revoke inline. `ReconcileManaged` also revokes inline on one arm — a store write that fails *after* signing retires the certificate it just issued immediately, since nothing ever saw that key and no overlap is owed to anybody |
 | `subject:<name>` | The whole lifecycle of one subject: duplicate check or evict/save CSR/sign/delete CSR/renew/import/clean/revoke/generate/reconcile | `SaveRequest`, `Sign`, `SignWithTTL`, `DeleteRequest`, `Renew`, `AutoRenew`, `RenewStored`, `Clean`, `ImportCertificate`, `Revoke`, `Generate`/`GenerateWithOptions`, `ReconcileManaged` |
 | `hmac-key` | Generating and persisting the inventory HMAC key when none is usable — a cold start, or a stored blob of the wrong length | `StorageService.EnsureHMACKey`, reached from `CA.Init` → `InitHMAC`, from `MigrateService` → `RebuildInventoryHMAC`, and from the offline `vx-cadno rebuild-inventory-hmac` → `RebuildInventoryHMAC` (only where it has to mint a key, i.e. a stored blob of the wrong length). Deliberately **not** `bootstrap`: the migration already holds that name across the rebuild, and `WithLock` is not reentrant |
 | `sql-schema-migrate` | One schema-migration run, so two replicas starting at once do not migrate concurrently (SQL backends only) | `SQLBackend.EnsureReady` |
 | `capability-probe` | Nothing. Acquired and released immediately by `StorageService.SupportsDistributedLocking` to find out whether this backend coordinates locks across processes at all | `StorageService.AcquireInstanceLock`, so every taker of `store-instance` below unless it already knows the answer, plus the offline `vx-cadno generate` and `rebuild-inventory-hmac` pre-flights, which pass their answer on when they got one. The name sits deliberately outside every namespace above so a probe can never contend with an operation in flight |
-| `store-instance` | The store as a whole, for as long as a process is running against it. Taken **outside `WithLock`**, through `StorageService.AcquireInstanceLock` → `InstanceLocker`, so it never reaches a cross-node lock and needs no SQL lock ordinal ([rule 11](../locking.md#rules-for-new-or-changed-code)): it applies only where `SupportsDistributedLocking` is false, and those backends have no SQL advisory lock to reach. Acquired without waiting, and refused with the holder's identity rather than a timeout | The server (the launcher, or a single-process server — never the signer or frontend children, which are inside an instance that already holds it), `vx-cadno-ctl setup`/`import`/`migrate`, and the offline `csr`/`generate`/`import-ca-cert`/`rebuild-inventory-hmac` (which takes it only on its `--yes-re-bless` path, never to report). Like `capability-probe` the name sits outside every namespace above, so the lock proving an instance is alone can never contend with that instance's own work |
+| `store-instance` | The store as a whole, for as long as a process is running against it. Taken **outside `WithLock`**, through `StorageService.AcquireInstanceLock` → `InstanceLocker`, so it never reaches a cross-node lock and needs no SQL lock ordinal ([rule 11](../locking.md#rules-for-new-or-changed-code)): it applies only where `SupportsDistributedLocking` is false, and those backends have no SQL advisory lock to reach. Acquired without waiting, and refused with the holder's identity rather than a timeout | The server (the launcher, or a single-process server — never the signer or frontend children, which are inside an instance that already holds it), `vx-cadno-ctl setup`/`import`/`migrate`, and the offline `csr`/`generate`/`import-ca-cert`/`export-root-key`/`rebuild-inventory-hmac` (which takes it only on its `--yes-re-bless` path, never to report). Like `capability-probe` the name sits outside every namespace above, so the lock proving an instance is alone can never contend with that instance's own work |
 
 How each backend provides the distributed lock (a summary — the full
 per-backend mechanism, key layouts and transaction and retry detail lives in
@@ -284,18 +284,19 @@ other replicas see nothing new. Priority is the default and yielding is opt-in,
 so a foreground operation added later is protected without anyone remembering
 to mark it.
 
-The five background jobs that write the CRL take it through `WithLockYielding`:
+The six background jobs that write the CRL take it through `WithLockYielding`:
 `CleanupExpiredCerts`, `ReconcileSuperseded`, `RefreshCRLIfDue`,
-`RefreshCRLChainFile` and `MergeFetchedUpstreamCRLs`, the `crl_chain.urls`
-merge. Every other acquisition of `crl` is foreground. What decides which side a
-job is on is whether anyone is waiting on it. Work an operator or a correctness
-path is waiting on keeps `WithLock`: `Revoke`, `RevokeSerial`, `ReissueCRL`, and
-`ReconcileManaged`'s rollback and the retirements it revokes inline, though that
-job runs on a timer. Scheduled work whose timing is already approximate yields:
-expiry pruning, the CRL refresh, the chain refresh and the `crl_chain.urls`
-merge (whose fetch runs before it takes the lock, never under it), and the
-delayed-supersession sweep, whose revocations are owed after a window anyway and
-which #347 names as a sweep.
+`RefreshRootCRLIfDue`, `RefreshCRLChainFile` and `MergeFetchedUpstreamCRLs`,
+the `crl_chain.urls` merge. Every other acquisition of `crl` is foreground.
+What decides which side a job is on is whether anyone is waiting on it. Work an
+operator or a correctness path is waiting on keeps `WithLock`: `Revoke`,
+`RevokeSerial`, `ReissueCRL`, `ReissueRootCRLNow`, and `ReconcileManaged`'s
+rollback and the retirements it revokes inline, though that job runs on a
+timer. Scheduled work whose timing is already approximate yields: expiry
+pruning, the CRL refresh, the root CRL refresh, the chain refresh and the
+`crl_chain.urls` merge (whose fetch runs before it takes the lock, never under
+it), and the delayed-supersession sweep, whose revocations are owed after a
+window anyway and which #347 names as a sweep.
 
 Recording a supersession is neither. `recordSuperseded`, the retire step of
 `Renew`, `AutoRenew`, `RenewStored` and `ReconcileManaged` while the window is
@@ -311,7 +312,7 @@ pre-emptive: a revocation that arrives after a job's critical section has
 started waits for it to end. So no background hold may outlast a fixed budget,
 `sweepStepBudget` (a quarter of `LockTimeout`) in
 [crlyield.go](../../../internal/ca/crlyield.go). The two sweeps work in steps of
-at most `sweepStepEntries` entries, through `CA.sweepStep`, and the two refresh
+at most `sweepStepEntries` entries, through `CA.sweepStep`, and the three refresh
 jobs and the `crl_chain.urls` merge run as a single step each through it.
 
 Each step is its own acquisition, complete on its own: what it prunes it also

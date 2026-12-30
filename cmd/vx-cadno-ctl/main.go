@@ -45,6 +45,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/cliusage"
+	"github.com/voxpupuli/vx-cadno/internal/outpath"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
 	"github.com/voxpupuli/vx-cadno/internal/version"
 )
@@ -893,15 +894,43 @@ func newImportCertCmd() *cobra.Command {
 func newSetupCmd() *cobra.Command {
 	var caDir, hostname string
 	var encryptKey bool
-	var passphraseFile string
+	var passphraseFile, rootKeyOut, rootKeyPassphraseFile string
+	var rootKeyUnencrypted bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Create a new CA certificate and key (offline)",
+		Short: "Create a root certificate and a CA certificate signed by it (offline)",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			absDir, err := filepath.Abs(caDir)
 			if err != nil {
 				return fmt.Errorf("invalid --cadir: %w", err)
+			}
+
+			// Checked before the instance lock, which already writes to the
+			// cadir: a refused run leaves it as it was.
+			var rootKeyPath string
+			var rootKeyPassphrase []byte
+			// Given at all, so that an empty value, as an unset shell variable
+			// gives, is refused as a file rather than taken for no choice.
+			encryptRootKey := cmd.Flags().Changed("root-key-passphrase-file")
+			switch {
+			case cmd.Flags().Changed("root-key-out"):
+				if encryptRootKey == rootKeyUnencrypted {
+					return errors.New("--root-key-out requires exactly one of --root-key-passphrase-file, to encrypt " +
+						"the root key under the passphrase in that file, or --root-key-unencrypted, to write it in " +
+						"plaintext")
+				}
+				if rootKeyPath, err = checkRootKeyOut(rootKeyOut, absDir); err != nil {
+					return err
+				}
+				if encryptRootKey {
+					if rootKeyPassphrase, err = ca.ReadRootKeyPassphrase(cmd.Context(), rootKeyPassphraseFile,
+						ca.KeyPassphraseConfig{PassphraseFile: passphraseFile}); err != nil {
+						return fmt.Errorf("reading --root-key-passphrase-file %q: %w", rootKeyPassphraseFile, err)
+					}
+				}
+			case encryptRootKey || rootKeyUnencrypted:
+				return errors.New("--root-key-passphrase-file and --root-key-unencrypted only apply to --root-key-out")
 			}
 
 			store := storage.New(absDir)
@@ -934,7 +963,17 @@ func newSetupCmd() *cobra.Command {
 				return fmt.Errorf("checking for an existing CA certificate in %s: %w", absDir, err)
 			}
 
+			if existingCA && rootKeyPath != "" {
+				return fmt.Errorf("--cadir %s already holds a CA certificate, so there is no new root key "+
+					"for --root-key-out to receive: omit the flag", absDir)
+			}
+
 			myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, hostname)
+			myCA.RootKeyOut = rootKeyPath
+			myCA.RootKeyOutPassphrase = rootKeyPassphrase
+			myCA.RootKeyOutUnencrypted = rootKeyUnencrypted
+			// Only a setup that bootstraps has anything to say of a root key.
+			myCA.NoRootCRLMaintenance = existingCA
 			myCA.EncryptCAKey = encryptKey
 			myCA.KeyPassphrase = ca.KeyPassphraseConfig{
 				PassphraseFile: passphraseFile,
@@ -960,15 +999,77 @@ func newSetupCmd() *cobra.Command {
 			} else {
 				fmt.Printf("CA certificate and key created in %s (CN: %q)\n", absDir, subject)
 			}
+			if rootKeyPath == "" {
+				return nil
+			}
+			// Before the CRL is read back: this may be the only copy of the key,
+			// so a failure below must not leave it unmentioned.
+			if encryptRootKey {
+				fmt.Printf("Root key written to %s, encrypted under the passphrase in %q. Move it offline, and keep "+
+					"that passphrase apart from it: nothing opens the file without it.\n", rootKeyPath, rootKeyPassphraseFile)
+			} else {
+				fmt.Printf("Root key written to %s, unencrypted: anyone who can read it holds the root key. "+
+					"Move it offline.\n", rootKeyPath)
+			}
+
+			bundlePEM, err := store.GetCACert(cmd.Context())
+			if err != nil {
+				return fmt.Errorf("reading the root certificate: %w", err)
+			}
+			bundle, err := ca.ParseCABundle(bundlePEM)
+			if err != nil {
+				return fmt.Errorf("reading the root certificate: %w", err)
+			}
+			blob, err := store.GetCRL(cmd.Context())
+			if err != nil {
+				return fmt.Errorf("reading the root CRL: %w", err)
+			}
+			crls, err := ca.DecodeCRLChain(blob)
+			if err != nil {
+				return fmt.Errorf("reading the root CRL: %w", err)
+			}
+			// A bundle runs from the CA certificate up to its root.
+			rootCRL := ca.NewestRootCRL(crls, bundle[len(bundle)-1])
+			if rootCRL == nil {
+				return fmt.Errorf("reading the root CRL: none of the %d CRLs in %s is the root certificate's",
+					len(crls), absDir)
+			}
+			fmt.Printf("The root CRL expires %s. Re-sign it with the root key before then: "+
+				"see docs/ca-key-security.md.\n", rootCRL.NextUpdate.UTC().Format(time.RFC3339))
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&caDir, "cadir", "", "Directory to create the CA certificate and key in")
+	cmd.Flags().StringVar(&caDir, "cadir", "", "Directory to create the certificates and their keys in")
 	cmd.Flags().StringVar(&hostname, "hostname", "puppet", "Hostname for the CA certificate CN")
-	cmd.Flags().BoolVar(&encryptKey, "encrypt-ca-key", false, "Encrypt the CA private key at rest")
+	cmd.Flags().BoolVar(&encryptKey, "encrypt-ca-key", false, "Encrypt the CA key and the stored root key at rest")
 	cmd.Flags().StringVar(&passphraseFile, "ca-key-passphrase-file", "", "Path to file containing the CA key passphrase")
+	cmd.Flags().StringVar(&rootKeyOut, "root-key-out", "",
+		"Write the root key to this new file outside --cadir instead of storing it there; needs "+
+			"--root-key-passphrase-file or --root-key-unencrypted")
+	cmd.Flags().StringVar(&rootKeyPassphraseFile, "root-key-passphrase-file", "",
+		"With --root-key-out, encrypt the root key as PKCS#8 under the passphrase on the first line of this file")
+	cmd.Flags().BoolVar(&rootKeyUnencrypted, "root-key-unencrypted", false,
+		"With --root-key-out, write the root key in plaintext")
 	_ = cmd.MarkFlagRequired("cadir")
 	return cmd
+}
+
+// checkRootKeyOut returns the absolute, symlink-free form of --root-key-out,
+// refusing a path inside cadir, one whose directory does not exist and one
+// that already exists. The returned path is the one to write, so that what was
+// checked is what gets created.
+func checkRootKeyOut(out, cadir string) (string, error) {
+	path, err := outpath.Outside("--root-key-out", out, "--cadir", cadir)
+	if err != nil {
+		return "", err
+	}
+	switch _, err := os.Lstat(path); {
+	case err == nil:
+		return "", fmt.Errorf("--root-key-out %s already exists: it is never overwritten", path)
+	case !errors.Is(err, fs.ErrNotExist):
+		return "", fmt.Errorf("checking --root-key-out: %w", err)
+	}
+	return path, nil
 }
 
 func newImportCmd() *cobra.Command {

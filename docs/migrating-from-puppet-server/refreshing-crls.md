@@ -13,7 +13,9 @@ does it without a stop, so prefer that. Re-importing has these limits.
 > the intermediate's.
 >
 > **Ancestor CRLs age in place.** vx-cadno cannot re-sign another CA's list,
-> so whatever was imported stays until something replaces it, and it must be
+> other than that of a root certificate whose [key it
+> stores](../ca-key-security.md#the-root-certificate-and-its-key), so whatever
+> else was imported stays until something replaces it, and it must be
 > replaced before its own `nextUpdate` lapses.
 > `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}` reports each
 > ancestor's deadline. The shipped mixin alerts on it once a tenth of each

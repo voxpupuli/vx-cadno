@@ -38,6 +38,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // parseCRLPEM parses a single-block CRL PEM, as crlfetch hands one over.
@@ -72,6 +73,7 @@ var _ = Describe("MergeFetchedUpstreamCRLs", func() {
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 		myCA.SetCRLChainURLs([]string{urlRoot, urlSub})
 
@@ -1062,6 +1064,7 @@ var _ = Describe("HoldReadinessForUpstreamChain", func() {
 		store = storage.New(GinkgoT().TempDir())
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 	})
 

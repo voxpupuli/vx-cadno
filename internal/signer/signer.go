@@ -30,6 +30,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -39,6 +40,7 @@ import (
 	"net/rpc"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -49,6 +51,7 @@ import (
 	"github.com/prometheus/common/expfmt"
 
 	"github.com/voxpupuli/vx-cadno/internal/audit"
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
 )
 
 // InheritedFD is the file descriptor number used to pass the socketpair
@@ -73,6 +76,27 @@ type SignResponse struct {
 	Signature []byte
 }
 
+// ReissueRootCRLRequest asks the signer to re-issue the root certificate's CRL.
+// It carries the CRL to re-issue and nothing about what the result should hold.
+type ReissueRootCRLRequest struct {
+	Current []byte
+}
+
+// ReissueRootCRLResponse carries the re-issued CRL.
+type ReissueRootCRLResponse struct {
+	CRL []byte
+}
+
+// RootCRLReissueFunc re-issues the root certificate's CRL, given the current
+// one. The signer is handed it, so this package knows nothing of how a
+// re-issue is done. It must be safe for concurrent use: net/rpc serves each
+// request on a goroutine of its own.
+type RootCRLReissueFunc func(current []byte) ([]byte, error)
+
+// ErrNoRootKey is returned by ReissueRootCRL when the signer was given no
+// RootCRLReissueFunc.
+var ErrNoRootKey = errors.New("signer holds no usable root key")
+
 // MetricsRequest asks the signer for its Go runtime metrics. It carries
 // nothing: the signer decides what it reports.
 type MetricsRequest struct{}
@@ -88,17 +112,22 @@ type MetricsResponse struct {
 
 // Service holds the CA private key and serves signing requests over RPC.
 //
-// It also answers Metrics, which reports the signer's own Go runtime
-// statistics so the frontend can expose them on /metrics: the signer has no
-// listener of its own, by design. Metrics takes no input and never touches the
-// key. What it returns -- heap and GC figures, goroutine counts, the runtime's
-// memory limit, and under OpenBao whether the key backend session is
-// authenticated -- is aggregate telemetry with nothing in it that depends on
-// the key, and it goes to the same audience as the frontend's own series:
-// whoever can reach the metrics listener.
+// It also answers ReissueRootCRL, which hands the current root CRL to the
+// function Serve was given and can have the root key sign nothing else, and
+// Metrics, which reports the signer's own Go runtime statistics so the frontend
+// can expose them on /metrics: the signer has no listener of its own, by
+// design. Metrics takes no input and never touches the key. What it returns --
+// heap and GC figures, goroutine counts, the runtime's memory limit, and under
+// OpenBao whether the key backend session is authenticated -- is aggregate
+// telemetry with nothing in it that depends on the key, and it goes to the same
+// audience as the frontend's own series: whoever can reach the metrics
+// listener.
 type Service struct {
 	key     crypto.Signer
 	runtime prometheus.Gatherer
+	// reissue is nil when there is no root key. The root key is reachable
+	// only through it, so no request can have that key sign anything else.
+	reissue RootCRLReissueFunc
 }
 
 // newRuntimeGatherer returns the registry the signer's Metrics answers from:
@@ -181,6 +210,48 @@ func (s *Service) Sign(req *SignRequest, resp *SignResponse) error {
 	return nil
 }
 
+// ReissueRootCRL has the root certificate's CRL re-issued. An empty request,
+// or one over boundedfile.MaxCRLBytes, is refused before the function sees it.
+// Without a root key every request gets ErrNoRootKey, whatever its size: the
+// frontend offers any due root CRL to learn whether there is a key, and an
+// imported chain is not held to that bound.
+func (s *Service) ReissueRootCRL(req *ReissueRootCRLRequest, resp *ReissueRootCRLResponse) error {
+	if s.reissue == nil {
+		return ErrNoRootKey
+	}
+	var refusal error
+	switch n := len(req.Current); {
+	case n == 0:
+		refusal = errors.New("the root CRL to re-issue is empty")
+	case n > boundedfile.MaxCRLBytes:
+		refusal = fmt.Errorf("the root CRL to re-issue is %d bytes, over the limit of %d", n, boundedfile.MaxCRLBytes)
+	}
+	if refusal != nil {
+		slog.Warn("Refused a root CRL re-issue request", audit.Event(audit.SignerRequestRefused), "error", refusal)
+		return refusal
+	}
+	crl, err := s.reissue(req.Current)
+	if errors.Is(err, ErrNoRootKey) {
+		// Bare, because the client recognises the sentinel by its exact text.
+		return ErrNoRootKey
+	}
+	if err != nil {
+		slog.Warn("Refused a root CRL re-issue request", audit.Event(audit.SignerRequestRefused), "error", err)
+		return err
+	}
+	// The record that the root key has signed something. The parse is for its
+	// attributes only: the caller judges the CRL before publishing it.
+	if signed, err := x509.ParseRevocationList(crl); err != nil {
+		slog.Info("Re-issued the root certificate's CRL", "bytes", len(crl), "parse_error", err)
+	} else {
+		slog.Info("Re-issued the root certificate's CRL", "number", signed.Number,
+			"revoked_entries", len(signed.RevokedCertificateEntries),
+			"next_update", signed.NextUpdate.UTC().Format(time.RFC3339))
+	}
+	resp.CRL = crl
+	return nil
+}
+
 // Metrics reports the signer's Go runtime metrics. See Service.
 func (s *Service) Metrics(_ *MetricsRequest, resp *MetricsResponse) error {
 	mfs, err := s.runtime.Gather()
@@ -200,6 +271,7 @@ func (s *Service) Metrics(_ *MetricsRequest, resp *MetricsResponse) error {
 
 // Serve runs the signer RPC server on the inherited socketpair fd.
 // It blocks until the connection is closed or a SIGTERM/SIGINT is received.
+// reissue answers ReissueRootCRL; nil means there is no root key.
 // extra are reported by Metrics beside the Go runtime series; see
 // newRuntimeGatherer.
 //
@@ -207,7 +279,7 @@ func (s *Service) Metrics(_ *MetricsRequest, resp *MetricsResponse) error {
 // challenge-response handshake using the PSK read from the inherited pipe
 // (fd 4): it verifies the frontend's HMAC proof before serving any request,
 // and supplies its own proof so the frontend can reject an impostor signer.
-func Serve(key crypto.Signer, extra ...prometheus.Collector) error {
+func Serve(key crypto.Signer, reissue RootCRLReissueFunc, extra ...prometheus.Collector) error {
 	// Recover the socketpair endpoint passed via ExtraFiles (fd 3).
 	conn, err := connFromFD(InheritedFD)
 	if err != nil {
@@ -225,7 +297,7 @@ func Serve(key crypto.Signer, extra ...prometheus.Collector) error {
 	}
 	slog.Info("PSK handshake succeeded")
 
-	svc := &Service{key: key, runtime: newRuntimeGatherer(extra...)}
+	svc := &Service{key: key, reissue: reissue, runtime: newRuntimeGatherer(extra...)}
 	server := rpc.NewServer()
 	if err := server.RegisterName("Signer", svc); err != nil {
 		return fmt.Errorf("registering signer RPC service: %w", err)
@@ -309,7 +381,7 @@ type RemoteSigner struct {
 	client *rpc.Client
 	pub    crypto.PublicKey
 
-	// timeout bounds a single Sign round trip. Zero selects
+	// timeout bounds a single Sign or ReissueRootCRL round trip. Zero selects
 	// defaultRemoteSignTimeout, which is what every production construction
 	// gets; it is set explicitly only by tests.
 	timeout time.Duration
@@ -452,7 +524,9 @@ func (r *RemoteSigner) Public() crypto.PublicKey {
 // at most signTimeout() for a reply.
 // The rand parameter is ignored; randomness is provided by the signer process.
 func (r *RemoteSigner) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
-	req := &SignRequest{Digest: digest, HashFunc: opts.HashFunc()}
+	// Cloned because the send may outlive this call, and the buffer is the
+	// caller's.
+	req := &SignRequest{Digest: slices.Clone(digest), HashFunc: opts.HashFunc()}
 	resp := &SignResponse{}
 
 	// An asynchronous call rather than a blocking one, so the wait can be
@@ -465,13 +539,18 @@ func (r *RemoteSigner) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) 
 	// answer to any call this stopped waiting for. With capacity 1 the reply is
 	// always delivered and the client's pending-call entry always cleaned up,
 	// even when nobody is listening any more.
-	call := r.client.Go("Signer.Sign", req, resp, make(chan *rpc.Call, 1))
+	//
+	// Sent from a goroutine of its own, so that the timer runs while the send
+	// waits: net/rpc writes one request at a time, and a large one can block on
+	// a signer that has stopped reading, as ReissueRootCRL's can.
+	replied := make(chan *rpc.Call, 1)
+	go r.client.Go("Signer.Sign", req, resp, replied)
 
 	timer := time.NewTimer(r.signTimeout())
 	defer timer.Stop()
 
 	select {
-	case done := <-call.Done:
+	case done := <-replied:
 		if done.Error != nil {
 			return nil, fmt.Errorf("remote sign: %w", done.Error)
 		}
@@ -518,14 +597,61 @@ func (r *RemoteSigner) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) 
 		// would otherwise read as an unconditional guarantee, and the whole
 		// argument for leaving this leak in place rests on it.
 		//
+		// Where the signer has stopped reading, the call stuck in the write
+		// holds its entry and the goroutine started above. A call queued behind
+		// it for the client's send lock holds that goroutine, with its stack and
+		// request, and no entry yet: net/rpc adds one only once the lock is
+		// taken. The goroutines last until the signer reads again, the
+		// connection breaks or Close runs, and the signing bound rate-limits
+		// them exactly as it does the entries.
+		//
 		// What is left is a permanently wedged signer, which is already an
-		// outage someone is fixing, leaking on the order of a megabyte a day.
+		// outage someone is fixing. Its entries leak on the order of a megabyte
+		// a day, and the goroutines of unsent calls are not in that figure.
 		// That is a deliberate trade against the alternative this replaced:
 		// before the deadline, Sign blocked forever, so the caller never
 		// returned to make a second call and the map could not grow — at the
 		// cost of a stuck goroutine per request and a signing bound whose
 		// slots never came back. See docs/ca-key-security.md.
 		return nil, fmt.Errorf("remote sign: %w", ErrSignTimeout)
+	}
+}
+
+// ReissueRootCRL asks the signer to re-issue the root certificate's CRL,
+// waiting at most signTimeout() for a reply, or until ctx is done. It returns
+// ErrNoRootKey when the signer has no root key. As with Sign, giving up
+// abandons the wait, not the signer's work. The abandoned call may still be
+// encoding current, so the caller must not modify it after an early return.
+func (r *RemoteSigner) ReissueRootCRL(ctx context.Context, current []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("remote root CRL re-issue: %w", err)
+	}
+	resp := &ReissueRootCRLResponse{}
+	// Sent from a goroutine of its own for the reason startMetricsCall gives:
+	// the send has no deadline, and a request this large can block on a signer
+	// that has stopped reading. Buffered for the reason Sign's is.
+	replied := make(chan *rpc.Call, 1)
+	go r.client.Go("Signer.ReissueRootCRL", &ReissueRootCRLRequest{Current: current}, resp, replied)
+
+	timer := time.NewTimer(r.signTimeout())
+	defer timer.Stop()
+
+	select {
+	case done := <-replied:
+		// net/rpc carries an error as its text, so the sentinel is recognised
+		// by its exact message and nothing looser.
+		var serverErr rpc.ServerError
+		if errors.As(done.Error, &serverErr) && string(serverErr) == ErrNoRootKey.Error() {
+			return nil, fmt.Errorf("remote root CRL re-issue: %w", ErrNoRootKey)
+		}
+		if done.Error != nil {
+			return nil, fmt.Errorf("remote root CRL re-issue: %w", done.Error)
+		}
+		return resp.CRL, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("remote root CRL re-issue: %w", ctx.Err())
+	case <-timer.C:
+		return nil, fmt.Errorf("remote root CRL re-issue: %w", ErrSignTimeout)
 	}
 }
 

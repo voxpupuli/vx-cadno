@@ -82,6 +82,10 @@ func newIntegrationBackend(prefixSuffix string) *RedisBackend {
 }
 
 var _ = Describe("RedisIntegrationPutGetDelete", func() {
+	It("round-trips the root key blob", func() {
+		expectRootKeyRoundTrip(newIntegrationBackend("rootkey"))
+	})
+
 	It("puts, gets, and deletes blobs", func() {
 		b := newIntegrationBackend("putgetdelete")
 		ctx := context.Background()

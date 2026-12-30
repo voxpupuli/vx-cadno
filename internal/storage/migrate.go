@@ -43,6 +43,7 @@ var migratableSingletons = []migratableSingleton{
 	{KeyCACert, BlobPublic},
 	{KeyCAPubKey, BlobPublic},
 	{KeyCAKey, BlobPrivate},
+	{KeyCARootKey, BlobPrivate},
 	{KeyCRL, BlobPublic},
 	{KeySerial, BlobPublic},
 	{KeyInventory, BlobPrivate},
@@ -67,14 +68,14 @@ type MigrateOptions struct {
 	// this.
 	AllowUnverifiedSource bool
 
-	// CAKey, when non-nil, turns the source's stored CA key into the one the
-	// destination stores; vx-cadno-ctl migrate uses it to encrypt or
-	// re-encrypt the key for the destination's configuration. It is a hook
-	// because this package cannot import internal/ca, which holds the encoder.
-	// Migrate calls it before it touches the destination at all, so a refusal
-	// leaves the destination as it was. It is not called when the source holds
-	// no CA key.
-	CAKey func(sourceKey []byte) ([]byte, error)
+	// CAKey, when non-nil, turns the source's stored CA key, and its root key,
+	// into the ones the destination stores; vx-cadno-ctl migrate uses it to
+	// encrypt or re-encrypt them for the destination's configuration. key is
+	// KeyCAKey or KeyCARootKey. It is a hook because this package cannot import
+	// internal/ca, which holds the encoder. Migrate calls it for both before it
+	// touches the destination at all, so a refusal leaves the destination as it
+	// was. It is not called for a key the source does not hold.
+	CAKey func(key string, sourceKey []byte) ([]byte, error)
 }
 
 // MigrateReport summarises what a Migrate run copied.
@@ -163,6 +164,17 @@ func MigrateService(ctx context.Context, src, dst *StorageService, opts MigrateO
 		if err != nil {
 			return err
 		}
+		// Migrate writes the CA certificate and key before the root key, so a
+		// destination that will not take the root key is refused here.
+		hasRootKey, err := src.HasCARootKey(ctx)
+		if err != nil {
+			return fmt.Errorf("checking the source for a root key: %w", err)
+		}
+		if hasRootKey {
+			if err := dst.CheckCARootKeyWritable(); err != nil {
+				return fmt.Errorf("destination: %w", err)
+			}
+		}
 		return dst.WithLock(ctx, migrateLockName, func() error {
 			r, e := Migrate(ctx, src.Backend(), dst.Backend(), opts)
 			report = r
@@ -235,29 +247,35 @@ func verifyMigrationSource(ctx context.Context, src *StorageService, allow bool)
 // database→database and database→filesystem migrations.
 //
 // Per-subject generated private keys are not copied: they always live on the
-// local filesystem outside any backend. The CA key is copied as it is unless
-// opts.CAKey rewrites it.
+// local filesystem outside any backend. The CA key and root key are copied as
+// they are unless opts.CAKey rewrites them.
 //
 // Migrate is not transactional. On error it returns the blobs copied so far in
 // the report. Re-running is safe: copies overwrite matching keys idempotently.
 func Migrate(ctx context.Context, src, dst Backend, opts MigrateOptions) (MigrateReport, error) {
 	var report MigrateReport
 
-	// The CA key is prepared first, because preparing it can refuse: a source
-	// key that does not decrypt, or a destination with no passphrase to
-	// encrypt under. Refusing here leaves the destination untouched, where
-	// refusing at the key's turn in the copy below would leave the CA
-	// certificate already written beside no key.
-	var caKey []byte
+	// The CA and root keys are prepared first, because preparing one can
+	// refuse: a source key that does not decrypt, or a destination with no
+	// passphrase to encrypt under. Refusing here leaves the destination
+	// untouched, where refusing at a key's turn in the copy below would leave
+	// the CA certificate already written beside no key.
+	prepared := map[string][]byte{}
 	if opts.CAKey != nil {
-		data, err := src.Get(ctx, KeyCAKey)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return report, fmt.Errorf("reading %q from source: %w", KeyCAKey, err)
-		default:
-			if caKey, err = opts.CAKey(data); err != nil {
-				return report, fmt.Errorf("preparing the CA key for the destination: %w", err)
+		for _, k := range []struct{ key, what string }{
+			{KeyCAKey, "the CA key"},
+			// The hook's own messages call whatever it is given the CA key.
+			{KeyCARootKey, "the root key, which is handled as a CA key is,"},
+		} {
+			data, err := src.Get(ctx, k.key)
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+			case err != nil:
+				return report, fmt.Errorf("reading %q from source: %w", k.key, err)
+			default:
+				if prepared[k.key], err = opts.CAKey(k.key, data); err != nil {
+					return report, fmt.Errorf("preparing %s for the destination: %w", k.what, err)
+				}
 			}
 		}
 	}
@@ -291,8 +309,8 @@ func Migrate(ctx context.Context, src, dst Backend, opts MigrateOptions) (Migrat
 	// copied as they are. The inventory is converted from the filesystem's
 	// OpenVox Server form to the structured backends' canonical form
 	// (canonicaliseBlobInventory), or the other way (openVoxBlobInventory). The
-	// CA key is replaced by what opts.CAKey prepared from it, when there is a
-	// hook.
+	// CA key and root key are replaced by what opts.CAKey prepared from them,
+	// when there is a hook.
 	copyKey := func(key string, kind BlobKind) (bool, error) {
 		data, err := src.Get(ctx, key)
 		if err != nil {
@@ -307,8 +325,8 @@ func Migrate(ctx context.Context, src, dst Backend, opts MigrateOptions) (Migrat
 		if key == KeyInventory && srcStructured && !dstStructured {
 			data = openVoxBlobInventory(data)
 		}
-		if key == KeyCAKey && caKey != nil {
-			data = caKey
+		if p := prepared[key]; p != nil {
+			data = p
 		}
 		if err := dst.Put(ctx, key, data, kind); err != nil {
 			return false, fmt.Errorf("writing %q to destination: %w", key, err)

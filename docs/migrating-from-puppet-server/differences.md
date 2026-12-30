@@ -9,6 +9,7 @@ For operators migrating from OpenVox Server or Puppet Server. Back to [Migrating
 | `ssl/ca/ca_crt.pem` | `<cadir>/ca_crt.pem` | Same filename |
 | `ssl/ca/ca_key.pem` | `<cadir>/ca_key.pem` | Same filename |
 | `ssl/ca/ca_pub.pem` | `<cadir>/ca_pub.pem` | Same filename |
+| `ssl/ca/root_key.pem` | `<cadir>/root_key.pem` | Same filename; [used to keep the root certificate's CRL current](../ca-key-security.md#the-root-certificate-and-its-key) |
 | `ssl/ca/ca_crl.pem` | `<cadir>/ca_crl.pem` | Same filename |
 | `ssl/ca/signed/*.pem` | `<cadir>/signed/*.pem` | Same structure |
 | `ssl/ca/inventory.txt` | `<cadir>/inventory.txt` | Same format; read and appended to in place |
@@ -19,6 +20,11 @@ For operators migrating from OpenVox Server or Puppet Server. Back to [Migrating
 
 `ssl/ca` in this table is usually a link to `/etc/puppetlabs/puppetserver/ca`;
 see [step 2](../migrating-from-puppet-server.md#step-2-identify-your-ca-files).
+
+A fresh vx-cadno install has the same shape as `puppetserver ca setup` produces:
+a root certificate, and a CA certificate signed by it. Unlike OpenVox Server,
+vx-cadno can [take the root key
+offline](../operator-cli.md#export-root-key-taking-the-root-key-offline).
 
 ## Authorisation parity
 

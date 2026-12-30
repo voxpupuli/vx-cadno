@@ -37,10 +37,10 @@ import (
 // per-subject private keys kept there). It is not decoded into; see
 // loadMigrateConfig for why.
 //
-// encrypt_ca_key and ca_key_passphrase_file say how the CA key is held at
-// that end (#516): the source's passphrase decrypts an encrypted source key,
-// and the destination's settings decide how the copy is written, so that the
-// server started on the destination's file can load it.
+// encrypt_ca_key and ca_key_passphrase_file say how the CA and root keys are
+// held at that end (#516): the source's passphrase decrypts an encrypted source
+// key, and the destination's settings decide how the copy is written, so that
+// the server started on the destination's file can load it.
 type migrateFileConfig struct {
 	CADir               string
 	EncryptCAKey        bool
@@ -111,8 +111,9 @@ this can import a filesystem cadir into a database, move data between databases
 By default migrate refuses to write into a destination that already holds a CA
 certificate; pass --force to overwrite it.
 
-The CA key is written as --dest-config says it should be held. With
-encrypt_ca_key set there, the key is encrypted under the destination's
+The CA key, and the root key when the source stores one, are written as
+--dest-config says the CA key should be held. With
+encrypt_ca_key set there, each key is encrypted under the destination's
 passphrase (its ca_key_passphrase_file, or VX_CADNO_KEY_PASSPHRASE). An
 encrypted source key is decrypted with the source's passphrase and always
 written encrypted under the destination's, so a migration can change the
@@ -195,13 +196,13 @@ local filesystem under cadir, never in a storage backend.`,
 				DestCADir:   dstCfg.CADir,
 				DestEncrypt: dstCfg.EncryptCAKey,
 			}
-			var keyEncrypted bool
+			encryptedKeys := map[string]bool{}
 			report, err := storage.MigrateService(cmd.Context(), srcSvc, dstSvc, storage.MigrateOptions{
 				Force:                 force,
 				AllowUnverifiedSource: allowUnverified,
-				CAKey: func(sourceKey []byte) ([]byte, error) {
+				CAKey: func(key string, sourceKey []byte) ([]byte, error) {
 					out, encrypted, err := caKey.Encode(sourceKey)
-					keyEncrypted = encrypted
+					encryptedKeys[key] = encrypted
 					return out, err
 				},
 				Logf: func(format string, a ...any) {
@@ -226,8 +227,12 @@ local filesystem under cadir, never in a storage backend.`,
 					"will vouch for it as copied.\n", report.UnverifiedSource)
 			}
 
-			if keyEncrypted {
-				fmt.Println("The CA key was written encrypted, under the destination's passphrase.")
+			for _, k := range []struct{ key, name string }{
+				{storage.KeyCAKey, "CA"}, {storage.KeyCARootKey, "root"},
+			} {
+				if encryptedKeys[k.key] {
+					fmt.Printf("The %s key was written encrypted, under the destination's passphrase.\n", k.name)
+				}
 			}
 			fmt.Printf("Migration complete: %d CA/state blob(s), %d CSR(s), %d signed cert(s) copied (%d total)\n",
 				report.Singletons, report.CSRs, report.Certs, report.Total())

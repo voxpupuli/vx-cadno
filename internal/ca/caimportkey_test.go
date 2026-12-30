@@ -220,19 +220,26 @@ var _ = Describe("ImportCAWithOptions: the CA key at rest", func() {
 		// another tool carries the same PEM type, and has to be decrypted with
 		// that tool first. A PKCS#8 EncryptedPrivateKeyInfo is a DER SEQUENCE,
 		// so its first byte is 0x30.
-		It("refuses a key encrypted by another tool, and writes nothing", func() {
+		DescribeTable("refuses a key encrypted by another tool, and writes nothing", func(source bool) {
+			opts := ca.ImportCAOptions{}
+			if source {
+				opts.KeyPassphrase = pp
+			}
 			der := append([]byte{0x30, 0x82}, bytes.Repeat([]byte{0x01}, 80)...)
 			foreign := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: der})
 
-			err := ca.ImportCAWithOptions(ctx, store, cachedCrtPEM, foreign, nil,
-				ca.ImportCAOptions{KeyPassphrase: pp})
+			err := ca.ImportCAWithOptions(ctx, store, cachedCrtPEM, foreign, nil, opts)
 
 			Expect(err).To(MatchError(ContainSubstring("not in vx-cadno's own encrypted form")))
 			Expect(err).To(MatchError(ContainSubstring("decrypt it with `openssl pkey`")),
 				"the remedy docs/ca-key-security.md gives, in the error itself")
 			Expect(err).To(MatchError(ContainSubstring("--encrypt-ca-key")))
+			Expect(err).NotTo(MatchError(ContainSubstring("passphrase")))
 			expectNothingWritten()
-		})
+		},
+			Entry("with a passphrase source", true),
+			Entry("with no passphrase source", false),
+		)
 
 		It("still checks it against the certificate", func() {
 			_, otherCrtPEM, _, err := testutil.GenerateTestCA()

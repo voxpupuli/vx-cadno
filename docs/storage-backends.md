@@ -123,8 +123,8 @@ hidden directory beside the database file for `sqlite`. So:
 - **The commands that reach storage directly are refused the same way:**
   - `vx-cadno-ctl setup`, `import` and `migrate`;
   - the offline `vx-cadno` subcommands: `csr`, `generate`, `import-ca-cert`,
-    and `rebuild-inventory-hmac` on its `--yes-re-bless` path (reporting takes
-    no store-wide instance lock).
+    `export-root-key`, and `rebuild-inventory-hmac` on its `--yes-re-bless` path
+    (reporting takes no store-wide instance lock).
 
   Every other `vx-cadno-ctl` subcommand works through the admin API over HTTP
   instead, never opens the store, and is unaffected. Asking a running instance
@@ -262,6 +262,7 @@ Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tr
 ├── ca_crt.pem              CA certificate
 ├── ca_key.pem              CA private key (see note)          0600
 ├── ca_pub.pem              CA public key
+├── root_key.pem            Root private key (see note)        0600
 ├── ca_crl.pem              Certificate Revocation List (see note)
 ├── inventory.txt           Issued certificate log, in
 │                           OpenVox Server's format            0600
@@ -284,6 +285,13 @@ Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tr
 > **`ca_key.pem` is where OpenVox Server keeps its CA key**, so a cadir either
 > implementation has used has the key where the other looks.
 >
+> **`root_key.pem` is the private key of a root certificate** above the CA
+> certificate, and is absent where no root key is stored. It is where OpenVox
+> Server keeps its root key, so vx-cadno treats one in a cadir from there as its
+> own: it is checked at startup like `ca_key.pem`, and `vx-cadno-ctl migrate`
+> copies it. The other backends hold it as the `root_key` blob, and with
+> [`ca_key_file`](storage-backends/ca-files.md) set it is a file beside that one.
+>
 > **`superseded.json` is absent until the first supersession.** It appears only
 > where
 > [`superseded_cert_revoke_after_sec`](configuration.md#delayed-supersession),
@@ -304,8 +312,8 @@ Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tr
 
 (`.inventory.hmac` and `private/.inventory_hmac_key` are integrity data; leave
 them in place.) File permissions are fixed: `0600` for `ca_key.pem`,
-`inventory.txt`, the integrity files and `superseded.json`, and for anything
-under `private/`; `0660` for the lock files under `locks/`, and `0770` for
+`root_key.pem`, `inventory.txt`, the integrity files and `superseded.json`, and
+for anything under `private/`; `0660` for the lock files under `locks/`, and `0770` for
 `locks/` itself; `0644` for certificates, CSRs, `ca_crt.pem`, `ca_pub.pem`,
 `ca_crl.pem` and `serial`.
 
@@ -327,7 +335,7 @@ does not rewrite is left as you have it. A file it rewrites is replaced by a new
 one, with the mode listed above and owned by the user running `vx-cadno`. It
 does check its key material at startup:
 
-- `ca_key.pem`;
+- `ca_key.pem` and `root_key.pem`;
 - every file under `private/`, both the per-subject `*_key.pem` keys and the
   inventory-integrity key, because that directory holds secrets by construction;
 - a `ca_key_passphrase_file` you point it at.
@@ -392,8 +400,8 @@ The server refuses to start on the filesystem backend while any setting only
 another backend reads is set: an `etcd_*`, `redis_*` or `sql_*` key, or its
 environment variable or flag. That holds whether `storage_backend` is left out
 or set to `filesystem`. The offline `vx-cadno` subcommands (`csr`,
-`generate`, `import-ca-cert` and `rebuild-inventory-hmac`) refuse the same
-configuration, and `vx-cadno-ctl migrate` refuses such a config file on
+`generate`, `import-ca-cert`, `export-root-key` and `rebuild-inventory-hmac`)
+refuse the same configuration, and `vx-cadno-ctl migrate` refuses such a config file on
 either side. Without the refusal, a configuration that sets a DSN but has
 lost its `storage_backend` would start on whatever is under `cadir`. Where
 `cadir` is not persistent that is an empty store, and its empty CRL would accept

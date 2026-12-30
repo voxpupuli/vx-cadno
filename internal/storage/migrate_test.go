@@ -38,6 +38,7 @@ func seedCA(b Backend) map[string][]byte {
 		KeyCACert:        []byte("ca-cert-pem"),
 		KeyCAPubKey:      []byte("ca-pub-pem"),
 		KeyCAKey:         []byte("ca-key-pem"),
+		KeyCARootKey:     []byte("root-key-pem"),
 		KeyCRL:           []byte("crl-pem"),
 		KeySerial:        []byte("0A"),
 		KeyInventory:     []byte("0xABC /CN=a\n"),
@@ -64,9 +65,9 @@ var _ = Describe("MigrateCopiesEverything", func() {
 
 		report, err := Migrate(ctx, src, dst, MigrateOptions{})
 		Expect(err).NotTo(HaveOccurred(), "Migrate")
-		Expect(report.Singletons).To(Equal(9), "want 9 singletons, 2 CSRs, 1 cert")
-		Expect(report.CSRs).To(Equal(2), "want 9 singletons, 2 CSRs, 1 cert")
-		Expect(report.Certs).To(Equal(1), "want 9 singletons, 2 CSRs, 1 cert")
+		Expect(report.Singletons).To(Equal(10), "want 10 singletons, 2 CSRs, 1 cert")
+		Expect(report.CSRs).To(Equal(2), "want 10 singletons, 2 CSRs, 1 cert")
+		Expect(report.Certs).To(Equal(1), "want 10 singletons, 2 CSRs, 1 cert")
 		Expect(report.Total()).To(Equal(len(want)))
 
 		// Called out because dropping this one is silent and permanent: the
@@ -109,6 +110,7 @@ var _ = Describe("MigratePreservesVisibility", func() {
 			{KeyCRL, FilePermPublic},
 			{KeySerial, FilePermPublic},
 			{KeyCAKey, FilePermPrivate},
+			{KeyCARootKey, FilePermPrivate},
 			{KeyInventory, FilePermPrivate},
 			{KeyHMACKey, FilePermPrivate},
 			{KeySuperseded, FilePermPrivate},
@@ -453,31 +455,46 @@ var _ = Describe("MigrateRewritesTheCAKeyThroughItsHook", func() {
 
 	It("stores what the hook returns, given what the source stores", func() {
 		seedCA(src)
-		var given []byte
+		given := map[string]string{}
 
 		dst := NewFilesystemBackend(dstDir)
-		_, err := Migrate(ctx, src, dst, MigrateOptions{CAKey: func(k []byte) ([]byte, error) {
-			given = k
-			return []byte("rewritten-key"), nil
+		_, err := Migrate(ctx, src, dst, MigrateOptions{CAKey: func(key string, k []byte) ([]byte, error) {
+			given[key] = string(k)
+			return []byte("rewritten-" + key), nil
 		}})
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(given).To(Equal([]byte("ca-key-pem")))
-		got, err := dst.Get(ctx, KeyCAKey)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(got).To(Equal([]byte("rewritten-key")))
+		Expect(given).To(Equal(map[string]string{KeyCAKey: "ca-key-pem", KeyCARootKey: "root-key-pem"}))
+		Expect(dst.Get(ctx, KeyCAKey)).To(Equal([]byte("rewritten-ca_key")))
+		Expect(dst.Get(ctx, KeyCARootKey)).To(Equal([]byte("rewritten-root_key")))
 	})
 
 	It("refuses before it touches the destination when the hook refuses", func() {
 		seedCA(src)
 
 		_, err := Migrate(ctx, src, NewFilesystemBackend(dstDir), MigrateOptions{
-			CAKey: func([]byte) ([]byte, error) { return nil, fmt.Errorf("no passphrase") },
+			CAKey: func(string, []byte) ([]byte, error) { return nil, fmt.Errorf("no passphrase") },
 		})
 
 		Expect(err).To(MatchError(ContainSubstring("preparing the CA key for the destination: no passphrase")))
 		Expect(dstDir).NotTo(BeAnExistingFile(),
 			"not even created: a refusal at the key's turn would leave the certificate beside no key")
+	})
+
+	It("refuses before it touches the destination when the hook refuses the root key", func() {
+		seedCA(src)
+
+		_, err := Migrate(ctx, src, NewFilesystemBackend(dstDir), MigrateOptions{
+			CAKey: func(key string, k []byte) ([]byte, error) {
+				if key == KeyCARootKey {
+					return nil, fmt.Errorf("no passphrase")
+				}
+				return k, nil
+			},
+		})
+
+		Expect(err).To(MatchError(And(ContainSubstring("preparing the root key"), ContainSubstring("no passphrase"))))
+		Expect(dstDir).NotTo(BeAnExistingFile())
 	})
 
 	// A read of the source key that fails for any reason but absence must
@@ -489,7 +506,7 @@ var _ = Describe("MigrateRewritesTheCAKeyThroughItsHook", func() {
 		flaky := &caKeyFlakyBackend{FilesystemBackend: src, failures: 1}
 
 		_, err := Migrate(ctx, flaky, NewFilesystemBackend(dstDir), MigrateOptions{
-			CAKey: func([]byte) ([]byte, error) {
+			CAKey: func(string, []byte) ([]byte, error) {
 				Fail("called with a key that could not be read")
 				return nil, nil
 			},
@@ -504,7 +521,7 @@ var _ = Describe("MigrateRewritesTheCAKeyThroughItsHook", func() {
 		Expect(src.Put(ctx, KeyCACert, []byte("c"), BlobPublic)).To(Succeed())
 
 		dst := NewFilesystemBackend(dstDir)
-		_, err := Migrate(ctx, src, dst, MigrateOptions{CAKey: func([]byte) ([]byte, error) {
+		_, err := Migrate(ctx, src, dst, MigrateOptions{CAKey: func(string, []byte) ([]byte, error) {
 			Fail("called with no key to rewrite")
 			return nil, nil
 		}})

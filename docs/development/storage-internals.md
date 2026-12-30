@@ -16,6 +16,7 @@ interface. Every backend serves the following logical keys:
 | `ca_cert` | CA certificate (PEM) | bootstrap / import |
 | `ca_pubkey` | CA public key (PEM, PKIX in a `PUBLIC KEY` block, companion to `ca_cert`). Read only by `import-ca-cert --force`, to recognise the stored CRL when finishing an import that stopped after it wrote `ca_cert`; an import therefore writes it last | bootstrap / import / seed |
 | `ca_key` | CA private key (PEM, optionally AES-256-GCM encrypted) | bootstrap / import / `vx-cadno csr --create-key` |
+| `root_key` | Private key of a root certificate above the CA certificate (PEM). Absent where no root key is stored. Under the `ca_key_file` override it is `root_key.pem` beside that file | bootstrap (not with `setup --root-key-out` or a key provider) / OpenVox Server (adopted cadir) / migrate; removed by `vx-cadno export-root-key --delete-stored` |
 | `crl` | Certificate Revocation List (PEM). May hold several concatenated CRLs when a chain has been imported: this CA's own first, ancestors after it. The re-sign path (`readStoredCRL`) takes block 0; the whole-blob consumers are `GET`/`PUT /certificate_revocation_list/ca`, `/expirations` (block 0 as `ca_crl`, every block keyed by issuer CN as `crls`, and neither if any block fails to parse), the Kubernetes and file exporters (the whole chain by default), `loadCRLCache` and `SyncCRLCache` (which search every block for the one signed by the CA certificate), `storedCRLChain` on the import path, `ResignStoredCRL` (`import-ca-cert --force`, which finds our CRL by signature and keeps those of the CAs in the new bundle), `publishedUpstream` and `RefreshCRLChainFile` (the `crl_chain.file` job), the metrics collector's per-issuer freshness series (`UpstreamCRLStatuses`, alongside its block-0 reads), `crlChainLocked` on the re-sign path — which preserves the stored ancestor blocks when `crl_chain.file` is unset, or names a file that does not exist; a file that is read and accepted is authoritative and the stored ancestors are replaced by what it names, and any other read or decode error fails the re-sign — and `MergeFetchedUpstreamCRLs`, the `crl_chain.urls` merge, which reads the stored ancestors and writes back the merged set through the re-sign path; and `HoldReadinessForUpstreamChain`, the `crl_chain.urls` readiness hold, which decodes the whole chain once at startup to decide whether any upstream CRL is stored. Revocation questions are answered from `cachedCRL`, which `loadCRLCache` fills with the block this CA signed — the newest block it signed, wherever it sits, so a stale copy of ours at block 0 is passed over as readily as an ancestor's | bootstrap, revoke, rotate, import, seed |
 | `serial` | Kept for OpenVox Server's layout, written as `0001` only when absent, so a store adopted from OpenVox Server keeps its own; never read, since serials are random | seed / import |
 | `inventory` | Log of issued certificates | sign / import / cleanup prune; created empty by bootstrap, CA import and seed |
@@ -42,6 +43,7 @@ itself, which nothing else would write again.
 ├── ca_crt.pem                      (KeyCACert)
 ├── ca_key.pem                      (KeyCAKey)          0600
 ├── ca_pub.pem                      (KeyCAPubKey)
+├── root_key.pem                    (KeyCARootKey)      0600
 ├── ca_crl.pem                      (KeyCRL)
 ├── serial                          (KeySerial)
 ├── inventory.txt                   (KeyInventory)      0600
@@ -59,12 +61,13 @@ itself, which nothing else would write again.
 ```
 
 `ca_key` is `ca_key.pem`, where OpenVox Server keeps it. `Exists` and the
-startup permission check (`CAKeyFile` in `internal/storage/filesystem.go`)
-decide from the file's existence alone and never read the key, which the
+startup permission check (`CAKeyFile` in `internal/storage/filesystem.go`,
+which covers `root_key.pem` too) decide from the file's existence alone and never read the key, which the
 frontend process must not hold. A `ca_key.pem` that is a symlink leading nowhere
 is `ErrCAKeyLinkBroken` from `Get`, `Put`, `Delete` and `Exists`, never "no
 key": read as absent, it would have `migrate` skip the key and `Init` take the
-no-key branches.
+no-key branches. A dangling `root_key.pem` is `ErrRootKeyLinkBroken` in the same
+way, and under the `ca_key_file` override too.
 
 `locks/` is the exception to the mapping above: its files are not blobs and have
 no logical key, so `Get`/`Put`/`List`/`Migrate` never touch them. They are the
@@ -82,6 +85,7 @@ With the default prefix `/puppet-ca`:
 | `ca_cert` | `/puppet-ca/ca/cert` |
 | `ca_pubkey` | `/puppet-ca/ca/pubkey` |
 | `ca_key` | `/puppet-ca/ca/key` |
+| `root_key` | `/puppet-ca/ca/root_key` |
 | `crl` | `/puppet-ca/ca/crl` |
 | `serial` | `/puppet-ca/serial` |
 | `inventory` | `/puppet-ca/inventory/data` (presence marker only; see below) |
@@ -181,6 +185,7 @@ separator):
 | `ca_cert` | `puppet-ca:ca:cert` |
 | `ca_pubkey` | `puppet-ca:ca:pubkey` |
 | `ca_key` | `puppet-ca:ca:key` |
+| `root_key` | `puppet-ca:ca:root_key` |
 | `crl` | `puppet-ca:ca:crl` |
 | `serial` | `puppet-ca:serial` |
 | `inventory` | `puppet-ca:inventory:data` (presence marker only; see below) |

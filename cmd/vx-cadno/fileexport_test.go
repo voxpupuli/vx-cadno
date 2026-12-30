@@ -87,6 +87,13 @@ var _ = Describe("checkFileExport", func() {
 		Expect(checkFileExport(cfg, cadir, "")).To(MatchError(ContainSubstring("is ca_cert_file")))
 	})
 
+	It("refuses a target over the root key beside ca_key_file", func() {
+		cfg.CAKeyFile = filepath.Join(out, "ca_key.pem")
+		withTarget(filepath.Join(out, "root_key.pem"))
+		Expect(checkFileExport(cfg, cadir, "")).To(MatchError(
+			ContainSubstring("is the root key beside ca_key_file")))
+	})
+
 	It("refuses a target over the config file the server was started with", func() {
 		configPath := filepath.Join(out, "config.yaml")
 		withTarget(configPath)

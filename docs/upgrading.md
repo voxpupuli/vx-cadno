@@ -24,6 +24,45 @@ says](backup-and-restore.md#on-beta1), or its commands fail: `vx-cadno-ctl` is
 still `openvox-ca-ctl` there. A backup holds the CA key, so [protect
 it](backup-and-restore.md#protecting-a-backup).
 
+### New deployments get a root certificate, and a stored root key is used
+
+A first start now creates a [root certificate and a CA certificate signed by
+it](ca-key-security.md#the-root-certificate-and-its-key). An existing deployment
+keeps its CA certificate, and nothing is converted.
+
+One thing changes for an existing deployment: a `root_key.pem` that is already
+in the CA directory, as in one migrated from OpenVox Server, was ignored on
+beta1 and is now used. vx-cadno keeps the root certificate's CRL current with
+it, unless `crl_chain` or `disable_crl_refresh` says otherwise, and warns at
+every start that it is stored. Check these:
+
+- It is permission-checked like `ca_key.pem`: a world-readable one now refuses
+  startup.
+- `vx-cadno-ctl migrate` copies it into the destination store.
+- With `ca_key_file` set, a `root_key.pem` beside that file is the one used, as
+  where a Secret was made from the whole CA directory. One left only in the
+  cadir is [still ignored](storage-backends/ca-files.md#behaviour).
+- vx-cadno now refuses to start with `ca_cert_file` naming the `root_key.pem`
+  beside `ca_key_file`, where it keeps the root key. Move the bundle to another
+  path first.
+- vx-cadno now refuses to start with a `ca_key_file` named `root_key.pem`, the
+  name it gives the root key beside that file. Rename the CA key file and update
+  the setting first.
+- `vx-cadno-ctl migrate` now reads the source's `root_key.pem`, and refuses,
+  having copied nothing, if it cannot: the file is unreadable; it is encrypted
+  and the source's passphrase does not open it; or the destination sets
+  `encrypt_ca_key` and it is not a key that can be parsed. Fix the file's
+  permissions, or give the passphrase with the source's
+  `ca_key_passphrase_file`. To migrate without it, move it out of the source's
+  CA directory, or from beside its `ca_key_file`, and keep it: it may be your
+  only copy of the root key.
+- With `ca_key_file` directly in `<cadir>/private/`, vx-cadno starts as before:
+  a `private/root_key.pem` there is the key of certname `root` and is [never
+  treated as a root key](storage-backends/ca-files.md#behaviour).
+- [`vx-cadno
+  export-root-key`](operator-cli.md#export-root-key-taking-the-root-key-offline)
+  works on it.
+
 ### OpenVox Server on the same host: revocations can arrive late
 
 This is not new in beta2, and it does not need the upgrade. It applies if OpenVox
@@ -589,6 +628,24 @@ before you upgrade.
     allow for `puppetserver ca clean` counting twice can come down. Deleting a
     pending request, or a certificate that was already revoked, no longer counts
     towards the mixin's alert.
+- `vx_cadno_crl_update_failures_total` (`openvoxca_crl_update_failures_total` in
+  beta1) now also counts failures of the [root CRL
+  refresh](ca-key-security.md#while-the-root-key-is-stored), a new job that runs
+  beside the CRL refresh, with or without a root key, unless `crl_chain` or
+  `disable_crl_refresh` is set. A stored CRL that cannot be read therefore counts
+  two an hour at the default interval, where beta1 counted one. The mixin's
+  `VxCadnoCRLUpdateFailing` now fires on 3 failures in 4 hours rather than 2 in 3
+  hours, so that one backend restart stays silent. For a lock that cannot be
+  taken, without `crl_chain`, it warns within about 3 hours 15 minutes rather than
+  2 hours 15 minutes. If you override its defaults, or have your own rule on this
+  metric:
+  - Remove `crlUpdateThreshold: 2` from your `_config`, or raise it to 3. At 2, one
+    backend restart that both jobs meet fires the alert.
+  - Remove `crlUpdateWindow: '3h'`, or raise it to `4h`. Keep the window at least
+    `crlUpdateThreshold` + 1 refresh intervals: at 3 failures in 3 hours, a fault
+    that counts once an hour makes the alert flap.
+  - Check the threshold and window of a rule of your own in the same way. See
+    [storage-retry alerts](metrics.md#storage-retry-alerts).
 
 ### Log messages and error responses
 

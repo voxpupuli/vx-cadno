@@ -283,7 +283,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 
 > **What `vx_cadno_crl_update_failures_total` does and does not see.** It
 > counts a CRL that could not be re-signed or written, *or read*, on any of the
-> eight paths that write one:
+> nine paths that write one:
 >
 > - revoke by subject;
 > - revoke by serial;
@@ -292,14 +292,17 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > - expired-cert cleanup;
 > - the superseded-certificate sweep;
 > - the `crl_chain.file` refresh;
-> - the [`crl_chain.urls`](configuration.md#fetching-upstream-crls) merge.
+> - the [`crl_chain.urls`](configuration.md#fetching-upstream-crls) merge;
+> - the root certificate's CRL re-issue.
 >
 > A failed read of the stored CRL is counted on every path that reads it in
-> order to re-sign it, so the counter covers all eight rather than only the one
+> order to re-sign it, so the counter covers all nine rather than only the one
 > that noticed. The `crl_chain.file` refresh also counts a failure of its own
 > earlier read of the stored chain. The merge also counts a CA bundle it could
 > not read and a published chain it could not decode, since either stops the CRL
-> being amended and neither is a fetched URL's fault.
+> being amended and neither is a fetched URL's fault. The root CRL re-issue
+> counts both too, and a re-issue that fails or returns something other than
+> the root certificate's CRL.
 >
 > On the revoke paths alone it also counts a malformed serial on the subject's
 > newest inventory entry, an inventory entry a clean could not add, or an
@@ -317,7 +320,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 >   spent the 60-second budget. Those backends reach the read with the deadline
 >   already gone; see [revocation cost](api.md#certificate-status). A queued
 >   revocation is therefore a benign cause of this alert on filesystem and
->   SQLite, once a second failure lands within its window (see
+>   SQLite, once a third failure lands within its window (see
 >   [storage-retry alerts](#storage-retry-alerts)). A wait for another *process*
 >   on the host is refused at acquisition instead and never reaches the read, so
 >   it does not move this counter; see the uncounted list below.
@@ -341,19 +344,23 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > retires it.
 >
 > The counter also counts a write path that could not take the CRL lock at all.
-> This applies to six writers: revoke by subject (which is what a clean does),
-> revoke by serial, CRL reissue, background refresh, expired-cert cleanup and
-> the `crl_chain.urls` merge.
+> This applies to seven writers: revoke by subject (which is what a clean does),
+> revoke by serial, CRL reissue, background refresh, expired-cert cleanup, the
+> `crl_chain.urls` merge and the root certificate's CRL re-issue.
 >
-> - Refresh, cleanup and the merge are background jobs. They stand aside while
->   any foreground CRL work is waiting for the lock (a revocation, a clean or a
+> - Refresh, cleanup, the merge and the root CRL refresh are background jobs, the
+>   last taking the lock only when that CRL is due. They stand aside while any
+>   foreground CRL work is waiting for the lock (a revocation, a clean or a
 >   reissue) and give up after 15 seconds rather than 60. So a run of foreground
->   CRL work lasting a whole 15 seconds counts here too, as a refresh, cleanup
->   or merge step that did not happen. vx-cadno logs it as
+>   CRL work lasting a whole 15 seconds counts here too, as a refresh, cleanup,
+>   merge or root CRL step that did not happen. vx-cadno logs it as
 >   `waiting to acquire lock "crl" behind a priority caller` (see
 >   [locking](development/locking/tiers.md#revocations-go-before-background-work)).
 >   A wait that a shutdown ends is not counted: the process is stopping, and the
 >   pass did not fail.
+> - The re-issue that `vx-cadno export-root-key` makes is foreground work, but it
+>   runs in that command's own process, so its failures are in the command's
+>   error and not in a running vx-cadno's counter.
 > - The `crl_chain.file` refresh is a background job on the same terms, and
 >   counts a lock it could not take on this same counter. A failure there is not
 >   the file's fault, so it does not touch
@@ -440,8 +447,10 @@ Re-importing the CRL chain, which the warning recommends, puts the CA
 certificate's own CRL first.
 
 When a CRL chain has been imported, these series do not cover the ancestor CRLs
-that follow the first block. vx-cadno cannot re-sign them, so a re-sign cannot
-fix their expiry. The series below cover those instead.
+that follow the first block. Re-signing the CA certificate's own CRL cannot fix
+their expiry: the only one vx-cadno re-issues is the root certificate's, [while
+it stores the root key](ca-key-security.md#the-root-certificate-and-its-key).
+The series below cover them instead.
 
 ### Upstream CRL chain
 
@@ -477,6 +486,14 @@ by the CA certificate. That includes a chain brought in by
 `crl_chain.file`. This is deliberate: an ancestor CRL ages the same way whether
 or not anything is refreshing it, and it is precisely the import-only deployment
 where nothing is.
+
+The root certificate's CRL is one of these. While vx-cadno
+[maintains it](ca-key-security.md#the-root-certificate-and-its-key), it is
+re-issued with a year of its five left, so
+`VxCadnoUpstreamCRLExpiringSoon` does not fire for it at the default fraction.
+Once the root key is offline, or a `crl_chain` source is set, the alert fires at
+the configured fraction, which is the cue to
+[re-sign the CRL](ca-key-security.md#re-signing-the-root-certificates-crl).
 
 The remedy differs, though, and the alert text names `crl_chain.urls` and
 `crl_chain.file` because those are the standing fix. On an import-only
@@ -733,9 +750,10 @@ credential and nothing will try again, so `VxCadnoSupersedeFailing` fires on
 that single failure.
 
 A failure that reached the CRL work is counted [above](#crl) as well, but that
-alert needs two in its window. The same goes for one more inline revocation: when
-a managed certificate's store refuses the write, vx-cadno revokes the
-certificate it has just signed, and a failure there is counted here too.
+alert fires only at [its threshold](#storage-retry-alerts). The same goes for
+one more inline revocation: when a managed certificate's store refuses the write,
+vx-cadno revokes the certificate it has just signed, and a failure there is
+counted here too.
 
 With the window closed, the counter has one more source, and it is the one an
 operator who set `0` will most often hit. Three code paths read the pending list
@@ -1220,13 +1238,15 @@ defaults:
 | --- | --- | --- |
 | `VxCadnoCRLSyncFailing` | 3 failed reloads in 10 minutes | about 5 minutes |
 | `VxCadnoOCSPIndexSyncFailing` | 3 failed passes in 30 minutes | 15 to 20 minutes |
-| `VxCadnoCRLUpdateFailing` | 2 failed amendments in 3 hours | for an unreadable CRL, at most about 2¼ hours on a deployment revoking nothing, sooner on a busy one |
+| `VxCadnoCRLUpdateFailing` | 3 failed amendments in 4 hours | on a deployment revoking nothing, at most about 2¼ hours for an unreadable CRL, and about 3¼ for a lock that cannot be taken where `crl_chain` is not set; sooner on a busy one |
 
 The CRL sync and OCSP index sync run on fixed intervals (`crl_sync_interval_sec`,
 `ocsp_index_sync_interval_sec`). CRL amendments have no cycle of their own, but
 the CRL refresh job takes the CRL lock and reads the stored CRL on every replica
 on every pass (`crl_refresh_interval_sec`, hourly by default). So a CRL that
-cannot be read, or whose lock cannot be taken, counts at least once an hour.
+cannot be read, or whose lock cannot be taken, counts at least once an hour. The
+root CRL refresh runs beside it on the same interval and also reads the stored
+CRL, with or without a root key, so an unreadable one counts twice.
 
 The job signs and writes only when the CRL is due for re-signing: when a third of
 its validity remains, which is about every 40 months at the default
@@ -1238,38 +1258,39 @@ waits until 3 days are left. With a `crl_validity_days` of 9 or less, or a
 `crl_refresh_before_sec` of 3 days or less, the CRL is not due until then, and
 `VxCadnoCRLExpiringSoon` can fire on a healthy deployment. Lower
 `crlExpiryWarningSeconds` so that the refresh comes first.
-With `disable_crl_refresh` set there is no CRL refresh pass.
+With `disable_crl_refresh` set neither refresh runs.
 Unless `crl_chain.file` or `crl_chain.urls` is configured, whose jobs also take
 the lock and read the stored CRL on each pass, every CRL fault then counts only
-on an amendment, and a quiet deployment can go unreported until something is
-revoked.
+on an amendment. The alert then needs three failed amendments in four hours, so a
+fault on a quiet deployment can go unreported until that many are tried.
 
 Each window holds at least one interval more than its threshold. **Lengthening
 one of those intervals without widening the matching window leaves its alert
 unable to fire at all.** See the knob table in the
 [mixin README](https://github.com/voxpupuli/vx-cadno/tree/main/mixin#configurable-thresholds).
 
-Two failures is enough margin for the CRL-update alert because a restart only
-counts there when it breaks an amendment or a refresh pass in flight, which is
-rare, whereas the two syncs fail on nearly every restart.
+The CRL-update alert needs three because one restart can count two: the CRL
+refresh and the root CRL refresh start together and keep the same interval, and
+each counts a stored CRL it cannot read. A restart that catches both stays
+silent.
 
 With [`crl_chain.file` or
-`crl_chain.urls`](configuration.md#publishing-an-upstream-crl-chain) set the
-margin is narrower. The upstream chain refresh, or the fetch merge, takes the
-same lock, reads the same CRL and counts its failures into the same counter on
-its own pass, started alongside the CRL refresh. A restart that overlaps them
-can therefore count two and fire. A fetch round whose merge failed waits the
-full interval before the next, like the file's pass, rather than taking the
-backoff a failed entry gets (30 seconds, doubling up to the interval). A longer
-outage therefore still counts once per hour. To keep those silent, set the
-mixin's `crlUpdateThreshold` to `3` and `crlUpdateWindow` to `4h`.
+`crl_chain.urls`](configuration.md#publishing-an-upstream-crl-chain) set, the
+root CRL refresh stands down and that job takes its place. The upstream chain
+refresh, or the fetch merge, takes the same lock, reads the same CRL and counts
+its failures into the same counter on its own pass, started alongside the CRL
+refresh. A restart that overlaps them can therefore count two as well. A fetch
+round whose merge failed waits the full interval before the next, like the
+file's pass, rather than taking the backoff a failed entry gets (30 seconds,
+doubling up to the interval). A longer outage therefore still counts once per
+hour from that job.
 
-Those numbers assume the hourly default `refresh_interval_sec`. A shorter one
-counts more often (at 900 seconds, a storage outage longer than about 15 minutes
-reaches two from that job alone), so raise the threshold to match. The exception
-is a fresh store held unready for `crl_chain.urls`, which keeps that backoff
-until a merge lands, because it has nothing to serve until then: a restart there
-can count several.
+The defaults assume the hourly default `refresh_interval_sec`. A shorter one
+counts more often (at 900 seconds, a storage outage longer than about 30 minutes
+reaches three from that job alone), so raise the mixin's `crlUpdateThreshold` to
+match. The exception is a fresh store held unready for `crl_chain.urls`, which
+keeps that backoff until a merge lands, because it has nothing to serve until
+then: a restart there can count several.
 
 One failure vx-cadno does not retry falls below the CRL-update threshold: a
 best-effort revocation, which vx-cadno logs and abandons rather than returning

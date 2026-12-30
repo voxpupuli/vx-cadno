@@ -55,9 +55,11 @@ const fsLockDir = "locks"
 //
 // KeyCAKey is ca_key.pem because that is where OpenVox Server keeps its CA key:
 // a cadir handed back to OpenVox Server has to have the key where it looks.
+// KeyCARootKey is root_key.pem for the same reason.
 var fsLayout = map[string]string{
 	KeyCACert:        "ca_crt.pem",
 	KeyCAKey:         "ca_key.pem",
+	KeyCARootKey:     RootKeyFileName,
 	KeyCAPubKey:      "ca_pub.pem",
 	KeyCRL:           "ca_crl.pem",
 	KeySerial:        "serial",
@@ -72,6 +74,9 @@ var fsLayout = map[string]string{
 // "no key here" (migrate skips the key, Init takes the no-key branches), and a
 // link where the key belongs is a key that is meant to be there.
 var ErrCAKeyLinkBroken = errors.New("the CA key file is a link that leads nowhere")
+
+// ErrRootKeyLinkBroken is ErrCAKeyLinkBroken for the root key file.
+var ErrRootKeyLinkBroken = errors.New("the root key file is a link that leads nowhere")
 
 // FilesystemBackend stores blobs as files under a single base directory.
 // It is the default Backend implementation. It keeps OpenVox Server's own CA
@@ -128,22 +133,23 @@ func (b *FilesystemBackend) Path(key string) string {
 	return p
 }
 
-// caKeyFiler is implemented by a backend that keeps the CA key in a local file
-// outside the private-key directory CheckKeyPermissions scans.
+// caKeyFiler is implemented by a backend that keeps the CA key, or the root
+// key, in a local file outside the private-key directory CheckKeyPermissions
+// scans.
 type caKeyFiler interface {
-	CAKeyFile() string
+	CAKeyFile(key string) string
 }
 
-// CAKeyFile returns the path of the CA key file this backend would read, or ""
-// when there is none.
+// CAKeyFile returns the path of the file this backend would read for key,
+// KeyCAKey or KeyCARootKey, or "" when there is none.
 //
 // SECURITY: it decides from the file's existence alone and never reads it. It
 // is reached by the network-facing frontend (its startup permission check),
 // which by design never has the CA key in its address space
 // (docs/ca-key-security.md).
 // NIST 800-53: SC-3 (Security Function Isolation)
-func (b *FilesystemBackend) CAKeyFile() string {
-	p := filepath.Join(b.baseDir, fsLayout[KeyCAKey])
+func (b *FilesystemBackend) CAKeyFile(key string) string {
+	p := filepath.Join(b.baseDir, fsLayout[key])
 	if _, err := os.Stat(p); err != nil {
 		return ""
 	}
@@ -229,8 +235,8 @@ func (b *FilesystemBackend) Get(ctx context.Context, key string) ([]byte, error)
 		return nil, err
 	}
 	data, err := os.ReadFile(p)
-	if key == KeyCAKey && errors.Is(err, fs.ErrNotExist) {
-		if lerr := refuseBrokenCAKeyLink(p); lerr != nil {
+	if errors.Is(err, fs.ErrNotExist) {
+		if lerr := refuseBrokenKeyLink(key, p); lerr != nil {
 			return nil, lerr
 		}
 	}
@@ -245,10 +251,8 @@ func (b *FilesystemBackend) Put(ctx context.Context, key string, data []byte, ki
 	if err != nil {
 		return err
 	}
-	if key == KeyCAKey {
-		if err := refuseBrokenCAKeyLink(p); err != nil {
-			return err
-		}
+	if err := refuseBrokenKeyLink(key, p); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(p), DirPerm); err != nil {
 		return err
@@ -264,23 +268,31 @@ func (b *FilesystemBackend) Delete(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	if key == KeyCAKey {
-		if err := refuseBrokenCAKeyLink(p); err != nil {
-			return err
-		}
+	if err := refuseBrokenKeyLink(key, p); err != nil {
+		return err
 	}
 	return absentIfNameTooLong("delete", key, os.Remove(p))
 }
 
-// refuseBrokenCAKeyLink returns ErrCAKeyLinkBroken when the CA key file at p
-// is a symlink that leads nowhere. A link where the key belongs is a key that
+// refuseBrokenKeyLink returns ErrCAKeyLinkBroken or ErrRootKeyLinkBroken when
+// key is the CA key or the root key and its file at p is a symlink that leads
+// nowhere, and nil for any other key. A link where a key belongs is a key that
 // is meant to be there: reading it as absent would have migrate skip the key
 // and Init take the no-key branches, and writing or removing it would replace
 // the link with a new key or delete it outright.
-func refuseBrokenCAKeyLink(p string) error {
+func refuseBrokenKeyLink(key, p string) error {
+	var broken error
+	switch key {
+	case KeyCAKey:
+		broken = ErrCAKeyLinkBroken
+	case KeyCARootKey:
+		broken = ErrRootKeyLinkBroken
+	default:
+		return nil
+	}
 	if _, err := os.Lstat(p); err == nil {
 		if _, err := os.Stat(p); errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %s", ErrCAKeyLinkBroken, p)
+			return fmt.Errorf("%w: %s", broken, p)
 		}
 	}
 	return nil
@@ -300,12 +312,10 @@ func (b *FilesystemBackend) Exists(ctx context.Context, key string) (bool, error
 	}
 	err = absentIfNameTooLong("stat", key, err)
 	if errors.Is(err, fs.ErrNotExist) {
-		if key == KeyCAKey {
-			// Stat follows a link; a CA key link that leads nowhere is not
-			// an absent key.
-			if lerr := refuseBrokenCAKeyLink(p); lerr != nil {
-				return false, lerr
-			}
+		// Stat follows a link; a key link that leads nowhere is not an absent
+		// key.
+		if lerr := refuseBrokenKeyLink(key, p); lerr != nil {
+			return false, lerr
 		}
 		return false, nil
 	}

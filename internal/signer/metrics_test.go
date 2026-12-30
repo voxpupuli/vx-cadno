@@ -322,8 +322,8 @@ var _ = Describe("the signer's runtime metrics", func() {
 // the process that holds the CA key. docs/ca-key-security.md states the
 // surface; this is what makes widening it a deliberate act.
 var _ = Describe("the signer's RPC surface", func() {
-	It("is Sign and Metrics, and nothing else", func() {
-		Expect(rpcMethods(&Service{})).To(ConsistOf("Sign", "Metrics"),
+	It("is Sign, ReissueRootCRL and Metrics, and nothing else", func() {
+		Expect(rpcMethods(&Service{})).To(ConsistOf("Sign", "ReissueRootCRL", "Metrics"),
 			"a new RPC on the key holder: update docs/ca-key-security.md's description of "+
 				"what the signer answers, and this list, in the same commit")
 	})

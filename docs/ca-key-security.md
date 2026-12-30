@@ -6,6 +6,7 @@ For operators deciding how to protect vx-cadno's CA key. Back to the
 This page covers:
 
 - how the CA private key is protected while vx-cadno is running and at rest;
+- the root key: taking it offline, and using it once it is;
 - the options for moving key custody off the vx-cadno host entirely;
 - the detective control that watches for anomalous destructive operations;
 - where inventory integrity's own key lives.
@@ -82,16 +83,21 @@ frontend to serve TLS with, and vx-cadno warns at startup that it has.
 container images use by default, has vx-cadno issue the listener a certificate
 and key of its own instead.
 
-The signer answers one other request over the socketpair: `Metrics`. It returns
-the signer's Go runtime statistics (heap, garbage collection, goroutines, its
-memory limit), plus `vx_cadno_openbao_authenticated` when the key is in OpenBao
-Transit. The frontend serves them on `/metrics` under `role="signer"`. The
-signer has no listener of its own, by design. `Metrics` takes no input and never
-touches the key. What it returns is aggregate runtime telemetry with nothing in
-it that depends on the key, and it reaches the same audience as the frontend's
-own `go_*` series: whoever can reach `metrics_listen`. A signer that does not
-answer within five seconds costs a scrape only the series the signer returns
-(`go_*`, and `vx_cadno_openbao_authenticated` under Transit)
+The signer answers two other requests over the socketpair. `ReissueRootCRL`
+re-issues the root certificate's CRL: the frontend sends the current CRL, of at
+most 4 MiB, and gets the re-issued one back. It is not a signature on demand,
+and a signer with no root key refuses it.
+
+`Metrics` returns the signer's Go runtime statistics (heap, garbage collection,
+goroutines, its memory limit), plus `vx_cadno_openbao_authenticated` when the
+key is in OpenBao Transit. The frontend serves them on `/metrics` under
+`role="signer"`. The signer has no listener of its own, by design. `Metrics`
+takes no input and never touches the key. What it returns is aggregate runtime
+telemetry with nothing in it that depends on the key, and it reaches the same
+audience as the frontend's own `go_*` series: whoever can reach
+`metrics_listen`. A signer that does not answer within five seconds costs a
+scrape only the series the signer returns (`go_*`, and
+`vx_cadno_openbao_authenticated` under Transit)
 ([why](development/design-notes.md#one-outstanding-signer-metrics-request)).
 
 The two children inherit two file descriptors from the launcher:
@@ -250,10 +256,14 @@ limit, because a re-authentication can wait on a login already in progress. That
 is still well inside two minutes.
 
 While a signer is wedged rather than dead, abandoned calls also make the
-frontend's memory grow slowly, by roughly a megabyte a day. `ca_signing_concurrency`
-caps that growth; with it set to 0, only the number of requests being served
-limits it. Nothing needs doing beyond fixing the signer;
-restarting the service clears it
+frontend's memory grow slowly. A call whose request was sent leaves a small
+entry behind, roughly a megabyte a day in all. Where the signer has also stopped
+reading, the call stuck writing its request holds that entry and a goroutine, and
+each call queued behind it holds a goroutine and no entry yet, until the signer
+reads again, the connection breaks or the frontend shuts down.
+`ca_signing_concurrency` limits how fast both grow; with it set to 0, only the
+number of requests being served limits them. Nothing needs doing beyond fixing
+the signer; restarting the service clears it
 ([why](development/design-notes.md#abandoned-signing-calls)).
 
 Fronting `/ocsp` with a cache or a proxy-level rate limit remains worthwhile
@@ -270,6 +280,603 @@ See [metrics.md](metrics.md).
 The equivalent note for the OpenBao Transit backend is in
 [Performance and outage
 behaviour](openbao-transit/operations.md#performance-and-outage-behaviour).
+
+## The root certificate and its key
+
+A first start creates two certificates: a root certificate, and the CA
+certificate that the root certificate signs. The CA key signs node
+certificates. The root key signs only the CA certificate and the root
+certificate's CRL, so it can be kept offline. If the CA key is compromised, the
+root key lets you [replace the CA certificate](#replacing-the-ca-certificate-with-the-offline-root)
+and revoke the old one without every agent having to trust a new root.
+
+The root certificate and the CA certificate expire together
+(`ca_validity_days`). The root protects against a compromised CA key, not
+against expiry.
+
+The root certificate's subject is `Puppet Root CA: <14 random hexadecimal digits>`
+as the common name, with the same organisation fields as the CA certificate. It
+has no path length constraint, whatever `ca_path_length` says. The settings that
+shape a first start reach the two certificates as follows:
+
+| Setting | Root certificate | CA certificate |
+| --- | --- | --- |
+| `ca_key_algo`, `ca_key_size` | yes | yes (the two keys are different) |
+| `ca_subject_*` | yes | yes |
+| `ca_validity_days` | yes | yes |
+| `hostname` | no | yes, as `Puppet CA: <hostname>` |
+| `ca_path_length` | no | yes |
+
+With a key provider such as [OpenBao Transit](openbao-transit.md), a first start
+creates a single self-signed CA certificate and no root key. For a root above
+it, use an [external root](operator-cli.md#offline-subcommands-on-the-server-binary).
+
+### While the root key is stored
+
+The root key is stored beside the CA key: `root_key.pem` in the cadir, the
+`root_key` blob on the other backends, or `root_key.pem` beside `ca_key_file`.
+A first start and `vx-cadno-ctl migrate` encrypt it when the CA key is, with the
+same passphrase. A `root_key.pem` you put there yourself, such as one from
+OpenVox Server, stays as it is: `encrypt_ca_key` does not encrypt it, and a
+plaintext one is used as it is, with a `WARN` at startup while `encrypt_ca_key`
+is set.
+**Anyone who can read the store holds both keys**, and vx-cadno warns of that at
+every start.
+
+vx-cadno signs only the root certificate's CRL with it. It re-issues that CRL,
+valid for five years, when less than a year of it remains, and creates an empty
+one at startup if the store has no CRL at all. To re-issue, it checks every
+`crl_refresh_interval_sec`. It does not do this with `disable_crl_refresh` set,
+or with [`crl_chain`](configuration.md#publishing-an-upstream-crl-chain)
+configured. A stored key that cannot be read or used is reported with a warning
+at startup, and vx-cadno starts without it.
+
+Under [process isolation](#process-isolation) the signer holds the root key,
+which keeps it out of the network-facing process's memory and lets that process
+ask for nothing but a re-issued root CRL. The signer logs each one it signs, and
+records a request it refuses, such as for a CRL that no root certificate in the
+bundle signed, as
+[`event=signer.request_refused`](configuration.md#audit-events). That is not
+protection against the network-facing process reading the key from the store. Nor
+does it stop that process from submitting an older, genuine root CRL and having
+it re-issued as fresh, without the revocations made since.
+
+### Taking the root key offline
+
+Use [`vx-cadno export-root-key`](operator-cli.md#export-root-key-taking-the-root-key-offline),
+which copies the key out and then, in a second run, deletes the stored one. For
+a new cadir, [`vx-cadno-ctl setup --root-key-out`](operator-cli.md#creating-or-importing-a-ca-offline)
+never stores it. Then make the root CRL's expiry date someone's job: vx-cadno
+can no longer move it, and once it passes, agents that check revocation for the
+whole chain (Puppet's default) refuse connections. Until then vx-cadno logs an
+`INFO` at each start naming when the published root CRL expires, unless a
+`crl_chain` source is set.
+
+The shipped mixin's `VxCadnoUpstreamCRLExpiringSoon` alert covers this CRL, and
+by default fires once a tenth of its life, about six months, remains. While
+vx-cadno maintains the CRL it does not fire at the default
+`upstreamCRLExpiryWarningFraction`, because the re-issue comes with a year left;
+a raised fraction, or an `upstreamCRLExpiryWarningSeconds` above a year, makes
+it fire. Once the key is offline, or a `crl_chain` source is set, it fires at
+the configured fraction, which is your cue to
+[re-sign the CRL](#re-signing-the-root-certificates-crl).
+
+#### The form of the offline key
+
+Both commands write the key as PKCS#8, which `openssl` reads and the procedures
+below sign with. Each requires exactly one of two options:
+
+| Offline key | `export-root-key --out` | `setup --root-key-out` |
+| --- | --- | --- |
+| Encrypted under a passphrase of its own | `--out-passphrase-file <file>` | `--root-key-passphrase-file <file>` |
+| In plaintext | `--unencrypted` | `--root-key-unencrypted` |
+
+How the key is stored makes no difference. One that `encrypt_ca_key` encrypted is
+decrypted with the CA key passphrase and encrypted again under the new one, and
+no plaintext copy reaches the disk.
+
+**With the plaintext options, protecting the file is up to you.** Anyone who can
+read it, or a snapshot or backup of the disk it was on, can sign a CA certificate
+that every agent trusts. Removing the file does not scrub it from the disk. Use
+them only where something else protects the key, such as an encrypted volume.
+
+vx-cadno does not read the encrypted form from its own store: an offline copy put
+back as the stored root key is reported with a warning at startup, and not used.
+
+#### The passphrase file
+
+The passphrase is the first line of the file, exactly as it stands, spaces
+included. `openssl` reads the same line with `-passin file:`. The commands refuse:
+
+- an empty first line
+- a first line with a carriage return in it, as Windows line endings leave:
+  `openssl` would take it as part of the passphrase
+- a passphrase longer than 1023 bytes or with a NUL byte in it, which `openssl`
+  would cut short
+- the CA key passphrase, where one is configured, whether or not the CA key is
+  encrypted: whoever learns that one must not be able to open the offline key
+
+Make the file as the user that runs the command. Typing the passphrase keeps it
+out of the shell's history. On `filesystem` and `sqlite`, stop vx-cadno before
+the second command, which is refused while it holds the store:
+
+```bash
+sudo -u puppet bash -c 'umask 077; IFS= read -rsp "Root key passphrase: " p && echo &&
+  printf "%s\n" "$p" > /path/to/root_key.pass'
+sudo -u puppet vx-cadno export-root-key --out /path/to/root_key.pem \
+  --out-passphrase-file /path/to/root_key.pass
+sudo -u puppet openssl pkey -in /path/to/root_key.pem \
+  -passin file:/path/to/root_key.pass -noout
+```
+
+The last command prints nothing if `openssl` opens the key. Run it again without
+`-passin` and type the passphrase from your own record of it, because **nothing
+opens the key without that passphrase, and it cannot be recovered**.
+
+Then move the key offline, keep the passphrase apart from it, and remove both
+files from the host. Removing a file does not scrub it from the disk or its
+snapshots: where that matters, put the passphrase file on a RAM filesystem such
+as `/dev/shm`.
+
+The `openssl` commands below that use the key read the passphrase from
+`/path/to/root_key.pass` on the machine that holds the key. Make that file there
+with the first command above, without `sudo -u puppet`, and remove it when the
+procedure is done. Or leave `-passin` out and type the passphrase each time
+`openssl` asks. Leave it out for a key in plaintext too.
+
+### Re-signing the root certificate's CRL
+
+Do this before the root CRL expires. It needs the offline key and [its
+passphrase](#the-passphrase-file), the root certificate and the published root
+CRL. Work in a new directory on the machine that holds the key.
+
+1. Fetch what vx-cadno publishes (port 8141 on a `.deb` or `.rpm` install), and
+   take the root certificate and its CRL from it. `ca.pem` is the CA certificate
+   bundle you already trust, such as an agent's
+   `/etc/puppetlabs/puppet/ssl/certs/ca.pem`. With the two certificates a first
+   start creates, each is the second block:
+
+   ```bash
+   base=https://vx-cadno.example.com:8140/puppet-ca/v1
+   curl -fsS --cacert ca.pem "$base/certificate/ca" |
+     awk '/BEGIN CERTIFICATE/{n++} n==2' > root.pem
+   curl -fsS --cacert ca.pem "$base/certificate_revocation_list/ca" |
+     awk '/BEGIN X509 CRL/{n++} n==2' > root_crl.pem
+   openssl crl -in root_crl.pem -CAfile root.pem -noout -verify
+   ```
+
+   The last command must print `verify OK`.
+
+2. Write `root.cnf`:
+
+   ```ini
+   [ca]
+   default_ca = root
+
+   [root]
+   database         = index.txt
+   crlnumber        = crlnumber
+   default_md       = sha256
+   default_crl_days = 1825
+   crl_extensions   = crl_ext
+
+   [crl_ext]
+   authorityKeyIdentifier = keyid:always
+   ```
+
+3. Create the files it names. `crlnumber` holds the new CRL's number in
+   hexadecimal with an even number of digits, and it must be higher than the
+   published one, or vx-cadno keeps the published CRL:
+
+   ```bash
+   touch index.txt
+   n=$(openssl crl -in root_crl.pem -noout -crlnumber | cut -d= -f2)
+   printf '%X\n' $((0x${n#0x} + 1)) |
+     awk '{ print (length($0) % 2 ? "0" : "") $0 }' > crlnumber
+   ```
+
+4. **Carry over every revocation.** The new CRL lists only what is in
+   `index.txt`, so anything left out is no longer revoked. List the published
+   entries:
+
+   ```bash
+   openssl crl -in root_crl.pem -noout -text
+   ```
+
+   Add a line to `index.txt` for each serial under `Revoked Certificates`: see
+   [the line format](#revocations-in-indextxt).
+
+5. Sign and check the new CRL:
+
+   ```bash
+   openssl ca -config root.cnf -keyfile /path/to/root_key.pem \
+     -passin file:/path/to/root_key.pass -cert root.pem \
+     -gencrl -out upstream-crls.pem
+   openssl crl -in root_crl.pem -noout -crlnumber
+   openssl crl -in upstream-crls.pem -CAfile root.pem -noout -verify -crlnumber -nextupdate
+   ```
+
+   Confirm that the second `crlNumber`, the new CRL's, is higher than the first,
+   the published one's. Both are hexadecimal. If it is not, write a number higher
+   than the published one to `crlnumber`, in hexadecimal with an even number of
+   digits, such as `echo 1F > crlnumber`. Then run the `-gencrl` command and the
+   ones after it again.
+
+   Then remove the passphrase file, if you made one.
+
+6. Copy `upstream-crls.pem` to the vx-cadno host, readable by the user vx-cadno
+   runs as, and point [`crl_chain.file`](configuration.md#publishing-from-a-file)
+   at it:
+
+   ```yaml
+   crl_chain:
+     file: /etc/vx-cadno/upstream-crls.pem
+   ```
+
+   Restart vx-cadno after adding the setting. A later change to the file is
+   picked up within `crl_chain.refresh_interval_sec`, one hour by default.
+
+**If no CRL is published for the root certificate**, `export-root-key` says so
+and copies the key all the same. Follow the steps above with these changes: in
+step 1 take only `root.pem`; in step 3 run `echo 01 > crlnumber` instead of the
+`n=` and `printf` lines; in step 4 add every certificate the root certificate has
+revoked, from a saved copy of its last CRL or your own records, as nothing
+published lists them; in step 5 leave out the command that reads `root_crl.pem`,
+as there is no published number to compare.
+
+The file must hold the CRL of **every** certificate above the CA certificate:
+vx-cadno publishes what the file lists and drops the rest. Check that the
+published root CRL now has the new number.
+
+### Replacing the CA certificate with the offline root
+
+Use the first procedure below to issue a new CA certificate for the same CA key,
+and the second if the CA key is compromised. Both need the root key offline: if
+it is still stored, [export it](operator-cli.md#export-root-key-taking-the-root-key-offline)
+first. They also need [its passphrase](#the-passphrase-file). If the root key was
+still stored when the CA key was compromised, treat it as compromised too.
+Neither procedure helps then, because every agent has to trust a new root.
+
+The commands are for a `.deb` or `.rpm` install: vx-cadno runs as `puppet`, and
+reads `/etc/vx-cadno/config.yaml`. Adjust the user, the paths and the port (8141
+on a package install) to yours. Run the steps marked **root key machine** where
+the root key is, and move the files named between the two machines. They hold no
+private key.
+
+#### Keeping the CA key
+
+Every issued certificate stays valid.
+
+1. On the vx-cadno host, save the current CA certificate and the root
+   certificate. From a filesystem store (`ca_crt.pem` is in the cadir, or where
+   `ca_cert_file` names it):
+
+   ```bash
+   cadir=/etc/puppetlabs/puppet/ssl/ca
+   sudo awk '/BEGIN CERTIFICATE/{n++} n==1' "$cadir/ca_crt.pem" > old_ca.pem
+   sudo awk '/BEGIN CERTIFICATE/{n++} n==2' "$cadir/ca_crt.pem" > root.pem
+   ```
+
+   With any other store, fetch them while vx-cadno is running. `ca.pem` is the
+   CA certificate bundle you already trust, such as an agent's
+   `/etc/puppetlabs/puppet/ssl/certs/ca.pem`:
+
+   ```bash
+   url=https://puppet.example.com:8140/puppet-ca/v1/certificate/ca
+   curl -fsS --cacert ca.pem "$url" | awk '/BEGIN CERTIFICATE/{n++} n==1' > old_ca.pem
+   curl -fsS --cacert ca.pem "$url" | awk '/BEGIN CERTIFICATE/{n++} n==2' > root.pem
+   ```
+
+2. Stop vx-cadno and back up the store.
+
+3. Make the signing request:
+
+   ```bash
+   sudo -u puppet vx-cadno csr > ca-request.pem
+   ```
+
+4. **Root key machine**, with `ca-request.pem`, `old_ca.pem` and `root.pem`:
+   sign the request. The new certificate must carry the current one's subject
+   key identifier, which issued certificates name. OpenSSL's `hash` computes a
+   different one, so copy it. Choose `-days` so that the certificate does not
+   outlive the root certificate (`openssl x509 -in root.pem -noout -enddate`).
+   If you set `ca_path_length`, add `,pathlen:<n>` to `basicConstraints`.
+
+   ```bash
+   skid=$(openssl x509 -in old_ca.pem -noout -ext subjectKeyIdentifier | tail -n1 | tr -d ' ')
+   cat > ca_ext.cnf <<END
+   basicConstraints       = critical,CA:TRUE
+   keyUsage               = critical,keyCertSign,cRLSign
+   subjectKeyIdentifier   = $skid
+   authorityKeyIdentifier = keyid:always
+   END
+   openssl x509 -req -in ca-request.pem -CA root.pem -CAkey /path/to/root_key.pem \
+     -passin file:/path/to/root_key.pass \
+     -set_serial "0x$(openssl rand -hex 16)" -days 1800 -sha256 \
+     -extfile ca_ext.cnf -out ca_new.pem
+   cat ca_new.pem root.pem > chain.pem
+   ```
+
+   Then remove the passphrase file, if you made one.
+
+5. On the vx-cadno host, with `chain.pem`, install it:
+
+   ```bash
+   sudo install -m 0644 chain.pem /etc/vx-cadno/chain.pem
+   sudo -u puppet vx-cadno import-ca-cert --cert-bundle /etc/vx-cadno/chain.pem --force
+   ```
+
+6. Start vx-cadno. Agents keep a copy of the CA bundle, so give them
+   `chain.pem` before the old CA certificate expires.
+
+#### Replacing a compromised CA key
+
+**Every certificate signed by the old key stops working**, your administrators'
+and vx-cadno's serving certificate included, and every agent needs the new CA
+bundle and a new certificate.
+
+1. On the vx-cadno host, save the current CA certificate, the root certificate
+   and the root certificate's CRL. From a filesystem store (the files are in the
+   cadir; the certificate is where `ca_cert_file` names it, if set):
+
+   ```bash
+   cadir=/etc/puppetlabs/puppet/ssl/ca
+   sudo awk '/BEGIN CERTIFICATE/{n++} n==1' "$cadir/ca_crt.pem" > old_ca.pem
+   sudo awk '/BEGIN CERTIFICATE/{n++} n==2' "$cadir/ca_crt.pem" > root.pem
+   sudo awk '/BEGIN X509 CRL/{n++} n==2' "$cadir/ca_crl.pem" > root_crl.pem
+   ```
+
+   With any other store, fetch them while vx-cadno is running. `ca.pem` is the
+   CA certificate bundle you already trust, such as an agent's
+   `/etc/puppetlabs/puppet/ssl/certs/ca.pem`:
+
+   ```bash
+   base=https://puppet.example.com:8140/puppet-ca/v1
+   curl -fsS --cacert ca.pem "$base/certificate/ca" |
+     awk '/BEGIN CERTIFICATE/{n++} n==1' > old_ca.pem
+   curl -fsS --cacert ca.pem "$base/certificate/ca" |
+     awk '/BEGIN CERTIFICATE/{n++} n==2' > root.pem
+   curl -fsS --cacert ca.pem "$base/certificate_revocation_list/ca" |
+     awk '/BEGIN X509 CRL/{n++} n==2' > root_crl.pem
+   ```
+
+   Whoever has the CA key may have changed what this host stores or serves.
+   Prefer to take the two certificates from a CA bundle held elsewhere, such as
+   an agent's `ca.pem` or a copy saved before the compromise:
+
+   ```bash
+   awk '/BEGIN CERTIFICATE/{n++} n==1' ca.pem > old_ca.pem
+   awk '/BEGIN CERTIFICATE/{n++} n==2' ca.pem > root.pem
+   ```
+
+2. Stop vx-cadno and back up the store.
+
+3. Remove the old CA key and make a new one with its signing request. On the
+   filesystem backend (with `ca_key_file`, move that file instead):
+
+   ```bash
+   sudo mv /etc/puppetlabs/puppet/ssl/ca/ca_key.pem /root/old_ca_key.pem
+   ```
+
+   On other backends, remove the `ca_key` entry named in [where the keys
+   live](storage-backends/ca-files.md#removing-an-orphaned-ca-key). Then:
+
+   ```bash
+   sudo -u puppet vx-cadno csr --create-key > ca-request.pem
+   ```
+
+4. **Root key machine**, with `ca-request.pem`, `old_ca.pem`, `root.pem` and
+   `root_crl.pem`: before signing anything, check that the root certificate
+   signed the other two:
+
+   ```bash
+   openssl verify -no-CApath -no-CAstore -CAfile root.pem old_ca.pem
+   openssl crl -in root_crl.pem -no-CApath -no-CAstore -CAfile root.pem -noout -verify
+   ```
+
+   The `-no-` options keep `openssl` from also trusting the system's own
+   certificates; OpenSSL 1.1.1 has no `-no-CAstore`, so leave that one out there.
+   The first must print `old_ca.pem: OK` and the second `verify OK`. **Stop if
+   either does not**, and get that file from somewhere else: `openssl ca` in
+   step 6 revokes whatever serial number `old_ca.pem` carries, without checking
+   who signed it. A `root.pem` that does not belong to the root key is refused
+   when you sign. An older root CRL passes the check too, so also compare the
+   revocations that step 5 lists with your own records.
+
+   Then sign the new CA certificate. Choose `-days` so that it does not outlive
+   the root certificate (`openssl x509 -in root.pem -noout -enddate`). If you
+   set `ca_path_length`, add `,pathlen:<n>` to `basicConstraints`.
+
+   ```bash
+   cat > ca_ext.cnf <<END
+   basicConstraints       = critical,CA:TRUE
+   keyUsage               = critical,keyCertSign,cRLSign
+   subjectKeyIdentifier   = hash
+   authorityKeyIdentifier = keyid:always
+   END
+   openssl x509 -req -in ca-request.pem -CA root.pem -CAkey /path/to/root_key.pem \
+     -passin file:/path/to/root_key.pass \
+     -set_serial "0x$(openssl rand -hex 16)" -days 1800 -sha256 \
+     -extfile ca_ext.cnf -out ca_new.pem
+   cat ca_new.pem root.pem > chain.pem
+   ```
+
+5. **Root key machine**: prepare the root certificate's new CRL, numbered above
+   the published one:
+
+   ```bash
+   cat > root.cnf <<END
+   [ca]
+   default_ca = root
+
+   [root]
+   database         = index.txt
+   crlnumber        = crlnumber
+   default_md       = sha256
+   default_crl_days = 1825
+   crl_extensions   = crl_ext
+
+   [crl_ext]
+   authorityKeyIdentifier = keyid:always
+   END
+   : > index.txt
+   n=$(openssl crl -in root_crl.pem -noout -crlnumber | cut -d= -f2)
+   printf '%X\n' $((0x${n#0x} + 1)) |
+     awk '{ print (length($0) % 2 ? "0" : "") $0 }' > crlnumber
+   openssl crl -in root_crl.pem -noout -text
+   ```
+
+   **If the last command lists any `Revoked Certificates`**, add each to
+   `index.txt`, or it is no longer revoked: [the line
+   format](#revocations-in-indextxt).
+
+6. **Root key machine**: revoke the old CA certificate and sign the CRL.
+   Without this, agents go on accepting certificates signed with the old key.
+
+   ```bash
+   openssl ca -config root.cnf -keyfile /path/to/root_key.pem \
+     -passin file:/path/to/root_key.pass -cert root.pem \
+     -revoke old_ca.pem -crl_reason keyCompromise
+   openssl ca -config root.cnf -keyfile /path/to/root_key.pem \
+     -passin file:/path/to/root_key.pass -cert root.pem \
+     -gencrl -out upstream-crls.pem
+   openssl crl -in root_crl.pem -noout -crlnumber
+   openssl crl -in upstream-crls.pem -noout -crlnumber
+   openssl crl -in upstream-crls.pem -CAfile root.pem -noout -verify -text
+   openssl x509 -in old_ca.pem -noout -serial
+   ```
+
+   Confirm that the second `crlNumber`, the new CRL's, is higher than the first,
+   the published one's. Both are hexadecimal. If it is not, write a number higher
+   than the published one to `crlnumber`, in hexadecimal with an even number of
+   digits, such as `echo 1F > crlnumber`. Then run the `-gencrl` command and the
+   ones after it again.
+
+   The serial number that the last command prints must be under `Revoked
+   Certificates`. If `old_ca.pem` came from the compromised host, run that
+   command on a copy of the old CA certificate from somewhere else, and compare
+   that one: another certificate that the root certificate signed would pass
+   the check in step 4.
+
+   **If the serial numbers differ, do not go on to step 7.** The CRL revokes the
+   wrong certificate. Delete `upstream-crls.pem`, put the right certificate in
+   `old_ca.pem` and check it as in step 4. Then repeat step 5, which empties
+   `index.txt` and resets `crlnumber`, adding any earlier revocations again, and
+   this step. The new CA certificate from step 4 is not affected.
+
+   Once they match, remove the passphrase file, if you made one.
+
+7. On the vx-cadno host, with `chain.pem` and `upstream-crls.pem`, publish the
+   CRL through `crl_chain.file` and install the new chain. Do not start vx-cadno
+   yet:
+
+   ```bash
+   sudo install -m 0644 upstream-crls.pem /etc/vx-cadno/upstream-crls.pem
+   sudo install -m 0644 chain.pem /etc/vx-cadno/chain.pem
+   ```
+
+   Add to `/etc/vx-cadno/config.yaml`:
+
+   ```yaml
+   crl_chain:
+     file: /etc/vx-cadno/upstream-crls.pem
+   ```
+
+   If `crl_chain.file` is already set, put the new CRL in that file in place of
+   the old root CRL instead. With `crl_chain.urls`, publish it where the root
+   certificate's entry fetches it. Then:
+
+   ```bash
+   sudo -u puppet vx-cadno import-ca-cert --cert-bundle /etc/vx-cadno/chain.pem --force
+   ```
+
+8. Issue a new administrator certificate offline, under the name your
+   administrator already has (`openvox-admin` here):
+
+   ```bash
+   (
+     set -e
+     keydir=$(sudo -u puppet mktemp -d)
+     trap 'sudo rm -rf "$keydir"' EXIT
+     sudo -u puppet vx-cadno generate --certname openvox-admin \
+       --ttl 8760h --pp-cli-auth --force \
+       --key-out "$keydir/openvox-admin_key.pem" > openvox-admin.crt
+     sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+       "$keydir/openvox-admin_key.pem" openvox-admin_key.pem
+   )
+   ```
+
+   A [`serving_cert`](configuration.md#vx-cadnos-own-serving-certificate) is
+   re-issued by itself at the next start. A pair you set with `tls_cert` and
+   `tls_key` is not: replace it now too, under the name it is for:
+
+   ```bash
+   (
+     set -e
+     keydir=$(sudo -u puppet mktemp -d)
+     trap 'sudo rm -rf "$keydir"' EXIT
+     sudo -u puppet vx-cadno generate --certname puppet.example.com \
+       --dns puppet.example.com --ttl 8760h --force \
+       --key-out "$keydir/server_key.pem" > server.crt
+     sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" \
+       "$keydir/server_key.pem" server_key.pem
+   )
+   ```
+
+   Install `server.crt` and `server_key.pem` at the paths `tls_cert` and
+   `tls_key` name, with the owner and mode the old files had.
+
+   On a `.deb` or `.rpm` install with the shipped `tls_cert` and `tls_key`,
+   those two paths are symbolic links to this host's own
+   `certs/<certname>.pem` and `private_keys/<certname>.pem`. `readlink
+   /etc/puppetlabs/puppet/ssl/certs/vx-cadno-server.pem` prints
+   `<certname>.pem`: generate under that name. Write through the links with
+   `cp`, which keeps them and the files' owner and mode (`install` and `mv`
+   would replace a link with a separate file):
+
+   ```bash
+   sudo cp server.crt /etc/puppetlabs/puppet/ssl/certs/vx-cadno-server.pem
+   sudo cp server_key.pem /etc/puppetlabs/puppet/ssl/private_keys/vx-cadno-server.pem
+   ```
+
+   This also renews the certificate of an agent on this host that uses that
+   name, which the old key signed. If that agent's
+   `/etc/puppetlabs/puppet/ssl/certs/ca.pem` is a file of its own rather than a
+   link into the CA directory, give it `chain.pem` as its contents too.
+
+9. Start vx-cadno. Then, for every other name, revoke and delete the old
+   certificate, and have its owner fetch the new CA bundle (`chain.pem`) and
+   request a new one:
+
+   ```bash
+   vx-cadno-ctl clean --certname agent01.example.com \
+     --server-url https://puppet.example.com:8140 --ca-cert chain.pem \
+     --client-cert openvox-admin.crt --client-key openvox-admin_key.pem
+   ```
+
+#### Revocations in index.txt
+
+`openssl ca -gencrl` lists only what `index.txt` holds. For each serial under
+`Revoked Certificates` in the current root CRL, add one line, with tabs between
+the fields: `R`, any future date, the revocation date as `YYMMDDHHMMSSZ`
+(followed by `,` and the reason, if it has one), the serial, `unknown`, and
+`/CN=` with any name:
+
+```text
+R	491231235959Z	261228082602Z,keyCompromise	4E241C4971A1865B9AF142EB32890291	unknown	/CN=old CA certificate
+```
+
+`openssl crl -text` spells the reasons differently from `index.txt`:
+
+| In the CRL text | In `index.txt` |
+| --- | --- |
+| Unspecified | `unspecified` |
+| Key Compromise | `keyCompromise` |
+| CA Compromise | `CACompromise` |
+| Affiliation Changed | `affiliationChanged` |
+| Superseded | `superseded` |
+| Cessation Of Operation | `cessationOfOperation` |
+| Certificate Hold | `certificateHold` |
 
 ## CA key encryption at rest
 
@@ -332,7 +939,7 @@ vx-cadno --cadir /srv/vx-cadno --encrypt-ca-key
 # read from the terminal so that it stays out of the shell's history. The
 # server reads the file as its own user, so create it as that user, or give it
 # to that user afterwards:
-(umask 077 && read -rsp 'CA key passphrase: ' p && echo &&
+(umask 077 && IFS= read -rsp 'CA key passphrase: ' p && echo &&
   printf '%s\n' "$p" > /etc/vx-cadno/key-passphrase)
 vx-cadno --cadir /srv/vx-cadno --encrypt-ca-key \
   --ca-key-passphrase-file /etc/vx-cadno/key-passphrase
@@ -365,6 +972,12 @@ directory, so this is the route on the `filesystem` backend. It writes the
 cadir's own key file (`ca_key.pem`) and does not read the server's
 configuration. Where `ca_key_file` keeps the key somewhere else, `import` does
 not reach the key the server reads.
+
+**`import --encrypt-ca-key` encrypts only the CA key.** A stored [root
+key](#while-the-root-key-is-stored) stays as it is, so a plaintext
+`root_key.pem` is still in plaintext afterwards. Take it offline with
+[`vx-cadno export-root-key`](operator-cli.md#export-root-key-taking-the-root-key-offline),
+or use `vx-cadno-ctl migrate` (below), which encrypts both keys.
 
 1. Stop vx-cadno.
 2. Copy the plaintext key somewhere offline. The conversion cannot be undone
@@ -413,10 +1026,10 @@ has an `ENCRYPTED PRIVATE KEY` header but a different format, and is refused:
 decrypt it first (`openssl pkey -in key.enc.pem -out key.pem`) and import the
 plaintext key with `--encrypt-ca-key`.
 
-On any backend, `vx-cadno-ctl migrate` encrypts the key on its way into a new
-store. The same works between two stores of the same backend kind. A CA key in a
-database can therefore be encrypted by migrating it into a fresh database and
-pointing vx-cadno at that.
+On any backend, `vx-cadno-ctl migrate` encrypts the key, and a stored root key
+with it, on its way into a new store. The same works between two stores of the
+same backend kind. A CA key in a database can therefore be encrypted by
+migrating it into a fresh database and pointing vx-cadno at that.
 
 1. Stop vx-cadno on both ends; see [migrating between
    backends](storage-backends/migrating.md#migrating-between-backends). On a backend with
@@ -425,12 +1038,13 @@ pointing vx-cadno at that.
 3. Run `vx-cadno-ctl migrate` with `--source-config` and `--dest-config`. The
    copy is written encrypted under the destination's passphrase.
 4. Point the server at the destination and start it.
-5. Remove the key from the source, or the whole source store. `migrate` copies
-   and never deletes, so the source store still holds the key as it was, in
-   plaintext if it was plaintext. To find it on each backend, see [removing an
-   orphaned CA key](storage-backends/ca-files.md#removing-an-orphaned-ca-key).
+5. Remove the CA key, and the root key if one is stored, from the source, or
+   remove the whole source store. `migrate` copies and never deletes, so the
+   source store still holds each key as it was, in plaintext if it was
+   plaintext. To find them on each backend, see [removing an orphaned CA
+   key](storage-backends/ca-files.md#removing-an-orphaned-ca-key).
 
-How `migrate` treats the key:
+How `migrate` treats the key, and a stored root key in the same way:
 
 - It keeps an encrypted key encrypted whatever the destination sets. It decrypts
   it with the source's passphrase (`ca_key_passphrase_file` in
@@ -480,7 +1094,96 @@ in its log and free pages until they are reused.
 Loading handles both encrypted and unencrypted PEM files, deciding from the PEM
 itself rather than from the setting. An encrypted key therefore needs its
 passphrase whether or not `encrypt_ca_key` is still set, and the server says so
-by name if it cannot find one.
+by name if it cannot find one. If the stored key was encrypted by another tool,
+no passphrase setting helps, and vx-cadno refuses to start: see the next section.
+
+#### A stored CA key that another tool encrypted
+
+vx-cadno cannot open a CA key that OpenSSL, for example, encrypted. Decrypt it and
+store it again. Stop every vx-cadno process and [make a
+backup](backup-and-restore.md#making-a-backup) first, the key included, and keep it
+until vx-cadno has started.
+
+**If the key is a file**, which is `ca_key.pem` in the cadir or the file that
+`ca_key_file` names, replace that file. It must belong to the user vx-cadno runs
+as, at mode 0600, which these commands give it on a package install:
+
+```bash
+KEY=/path/to/ca_key.pem
+sudo -u puppet bash -c 'umask 077
+  openssl pkey -in "$1" -out "$1.new" && mv -f "$1.new" "$1"' bash "$KEY"
+```
+
+`openssl` asks for the key's passphrase. If the directory is a read-only mount, such
+as a Kubernetes Secret, replace the key at its source instead. The key is now in
+plaintext, and `encrypt_ca_key` does not change that. To encrypt it in vx-cadno's own
+form, follow the steps above.
+
+**If the key is in a database, etcd or Redis**, `import` does not reach it, and
+`migrate` refuses it as vx-cadno does. Copy the store out with the decrypted key in
+place of the stored one, then copy it back. In the copy of the configuration that
+`migrate` reads from, `ca_key_file` is what puts the decrypted key in place. Run
+these steps in one shell, as the user vx-cadno runs as (`sudo -u puppet bash` on a
+package install).
+
+**`$WORK` holds the CA key in plaintext from step 1 until you remove it in step 3.**
+Do not leave it behind, but do not remove it before step 2 has succeeded either: it
+is what repairs the store if step 2 fails.
+
+**1. Copy the store out, with the decrypted key.** Set `KEY` to the encrypted key:
+
+```bash
+KEY=/path/to/ca_key.enc.pem
+CONFIG=/etc/vx-cadno/config.yaml
+umask 077
+WORK=$(mktemp -d -p /dev/shm)      # in memory, as it holds the key in plaintext
+mkdir "$WORK/key" "$WORK/store"
+{ cat "$CONFIG"; printf '\nca_key_file: %s\n' "$WORK/key/ca_key.pem"; } > "$WORK/source.yaml"
+printf 'storage_backend: filesystem\ncadir: %s\n' "$WORK/store" > "$WORK/store.yaml"
+
+openssl pkey -in "$KEY" -out "$WORK/key/ca_key.pem" &&
+  vx-cadno-ctl migrate --source-config "$WORK/source.yaml" --dest-config "$WORK/store.yaml"
+```
+
+If this fails, the store has not been changed. Do step 3, then start again. Go on only
+once it prints `Migration complete`.
+
+**2. Copy it back.**
+
+```bash
+vx-cadno-ctl migrate --source-config "$WORK/store.yaml" --dest-config "$CONFIG" --force
+```
+
+**If this fails, the store may be half-written.** Fix the cause and run this command
+again, and only this one: step 1 can refuse a half-written store, because its
+inventory no longer matches its integrity value. Do not start vx-cadno until this
+command has printed `Migration complete`.
+
+It encrypts the key if the configuration sets `encrypt_ca_key`. Otherwise the key is
+in plaintext in the store. A stored root key stays as it is. With `ca_cert_file` set,
+it also rewrites that file, so the file must be writable.
+
+**3. Once step 2 has succeeded, remove the plaintext copy.**
+
+```bash
+rm -rf "$WORK"
+```
+
+If the store holds your only copy of the encrypted key, read it out first, in a shell
+with `umask 077`. The names are those in [where the keys
+live](storage-backends/ca-files.md#removing-an-orphaned-ca-key). In an SQL database
+the PEM is the `data` column of that row, for example on SQLite:
+
+```bash
+sqlite3 /path/to/ca.db "SELECT data FROM puppet_ca_blobs WHERE blob_key = 'ca_key'" > ca_key.enc.pem
+```
+
+In etcd and Redis, eight bytes come before the PEM, which `tail` removes:
+
+```bash
+etcdctl get --print-value-only <prefix>/ca/key | tail -c +9 > ca_key.enc.pem
+redis-cli --raw GET <prefix>:ca:key | tail -c +9 > ca_key.enc.pem
+```
 
 ### Security considerations
 
@@ -624,7 +1327,9 @@ operators to potentially anomalous administrative activity. Operators should:
 - Alert on the audit record `event=signer.request_refused`, which only the
   signer process writes. The frontend only ever asks for the signatures
   vx-cadno makes, so a refusal means the frontend is broken or has been
-  compromised; see [Process isolation](#process-isolation). Neither this event
+  compromised; see [Process isolation](#process-isolation). The one other cause
+  is a refused root CRL re-issue from a signer started before the current
+  certificate bundle was installed, which a restart ends. Neither this event
   nor `certificate.auth_grant_issued` has a metric: the offline `generate` has no
   `/metrics`, and the frontend is the party a refusal is about
 - Investigate any alerts promptly. A burst of revocations may indicate a

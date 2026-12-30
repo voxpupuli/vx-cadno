@@ -1686,6 +1686,7 @@ var _ = Describe("No CRL-lock holder extends its own hold (#347)", func() {
 			"RefreshCRLIfDue":          true,
 			"RefreshCRLChainFile":      true,
 			"MergeFetchedUpstreamCRLs": true,
+			"RefreshRootCRLIfDue":      true,
 		}), "a function took the CRL lock by yielding that is not one of the background jobs, or one of them stopped")
 	})
 

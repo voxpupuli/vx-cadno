@@ -149,6 +149,10 @@ var _ = Describe("Postgres schema that has never been used", func() {
 })
 
 var _ = Describe("Postgres PutGetDelete", func() {
+	It("round-trips the root key blob", func() {
+		expectRootKeyRoundTrip(newPostgresBackend())
+	})
+
 	It("puts, gets, overwrites, and deletes a blob", func() {
 		b := newPostgresBackend()
 		ctx := context.Background()

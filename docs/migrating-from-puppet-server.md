@@ -161,8 +161,26 @@ format, and no existing line is rewritten.
 On its first start it adds what it needs beside OpenVox Server's files:
 `.inventory.hmac` (the inventory integrity value) and `private/` and `locks/`
 for its own key material and lock files. OpenVox Server ignores them. vx-cadno
-leaves `serial`, `infra_crl.pem`, `infra_inventory.txt`, `infra_serials` and
-`root_key.pem` alone.
+leaves `serial`, `infra_crl.pem`, `infra_inventory.txt` and `infra_serials`
+alone.
+
+It does use `root_key.pem`, the key of OpenVox Server's [root
+certificate](ca-key-security.md#the-root-certificate-and-its-key):
+
+- It is used as it is: `encrypt_ca_key` does not encrypt a plaintext one, and
+  with the setting on, vx-cadno warns at startup that the root key is not
+  encrypted.
+- It is checked at startup like `ca_key.pem`, so a world-readable one refuses
+  startup.
+- vx-cadno re-issues the root certificate's CRL with it when less than a year
+  of that CRL remains, unless `crl_chain` or `disable_crl_refresh` says otherwise,
+  and warns at every start that the key is stored.
+- [`vx-cadno
+  export-root-key`](operator-cli.md#export-root-key-taking-the-root-key-offline)
+  takes it offline, and `vx-cadno-ctl migrate` copies it to another store.
+- With `ca_key_file` set, it is looked for [beside that
+  file](storage-backends/ca-files.md#behaviour) instead. A Secret made from the
+  whole CA directory puts it there.
 
 For a CA key that its group can read, as OpenVox Server's is, vx-cadno logs
 `Key material is accessible to its group` at `INFO` and does not change the
@@ -230,6 +248,13 @@ writes. vx-cadno does not use it, since it generates random serial numbers,
 but OpenVox Server issues from it. Given this directory with a counter of
 `0001`, it would issue serial numbers it has already used.
 
+`import` does not copy `root_key.pem`. Without it vx-cadno does not re-issue the
+root certificate's CRL, and you have to supply a current one before it expires.
+To have vx-cadno keep it current, copy `$CA_DIR/root_key.pem` into `$NEW_CADIR`
+before the `chown`, and see [step 4](#step-4-point-vx-cadno-at-the-ca-directory)
+for what that means. A plaintext `root_key.pem` stays in plaintext: the
+`encrypt_ca_key` setting and `--encrypt-ca-key` do not encrypt it.
+
 The last line gives the directory to the user the shipped unit runs vx-cadno
 as, since the commands above ran as root. As in Step 4, the first start logs `No inventory
 HMAC found on an established store` at `WARN` once, because `import` writes no
@@ -272,8 +297,10 @@ in storage is kept at the front. An empty CRL is generated only if there is
 none. Re-running the import with a newer ancestor bundle therefore
 refreshes the ancestor CRLs, without exporting and concatenating your own first.
 
-Ancestor CRLs cannot be re-signed by vx-cadno, so they have to be replaced
-before they lapse. There are two ways:
+Ancestor CRLs cannot be re-signed by vx-cadno, other than that of a root
+certificate whose [key it
+stores](ca-key-security.md#the-root-certificate-and-its-key), so the rest have to
+be replaced before they lapse. There are two ways:
 
 - Re-import. Read its limits before you rely on it: see [Refreshing ancestor
   CRLs](migrating-from-puppet-server/refreshing-crls.md#refreshing-ancestor-crls).
@@ -281,7 +308,8 @@ before they lapse. There are two ways:
   which keeps the ancestors current without an operator remembering to act before
   each `nextUpdate`. `crl_chain.urls` has vx-cadno fetch each ancestor's CRL
   itself, and `crl_chain.file` has it re-read a PEM bundle that something else
-  keeps current.
+  keeps current. With either set, vx-cadno no longer re-issues the root
+  certificate's CRL, so the source has to supply that one too.
 
 Either way, watch `vx_cadno_crl_chain_next_update_timestamp_seconds{issuer}`.
 The shipped mixin alerts on it.

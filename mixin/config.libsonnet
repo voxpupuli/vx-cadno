@@ -64,6 +64,10 @@
     // stopped -- a frozen subPath mount included -- and the remedy is a person,
     // often at another team. A tenth of a 30-day CRL is three days; if that is
     // too little for them, set the floor below.
+    //
+    // vx-cadno re-issues the root certificate's CRL itself, with a year of its
+    // five left (RootCRLRefreshBefore, internal/ca/rootca.go). Keep this below
+    // that fifth, or the alert fires for a CRL that needs nobody.
     upstreamCRLExpiryWarningFraction: 0.1,
 
     // An absolute floor on that warning, for an operator who wants more notice
@@ -226,29 +230,32 @@
     // crlUpdateWindow.
     //
     // It fires on crlUpdateThreshold failures in the window, not on the first.
-    // A backend restart costs one failed amendment, and the next pass succeeds;
-    // increase(...) > 0 held that one failure for the whole window (#596).
-    // Two is enough margin because a restart only counts here when it breaks an
-    // amendment or a pass in flight, which with an hourly pass is rare, unlike
-    // the syncs below, which fail on nearly every restart. One case narrows it:
-    // with crl_chain.file or crl_chain.urls set, that job takes the same lock,
-    // reads the same CRL and counts its failures here too, on its own ticker,
-    // every crl_chain.refresh_interval_sec (1h by default), started alongside
-    // this one -- a crl_chain.urls round whose merge failed waits the full
-    // interval rather than retrying sooner, except on a fresh store still held
-    // unready, where every retry of the backoff (30 seconds, doubling to the
-    // interval) counts. A restart that overlaps both passes then counts two and
-    // fires. Below an hour that job counts more often: at 900 seconds a storage
-    // outage longer than about 15 minutes reaches two from it alone, so raise
-    // crlUpdateThreshold to match a shorter interval. A deployment with an
-    // upstream chain that wants those silent sets crlUpdateThreshold to 3 and
-    // crlUpdateWindow to 4h; it still warns within about two and a quarter
-    // hours of a CRL that stays unreadable, since each tick then counts twice.
-    // Amendments have no cycle of their own, but the CRL refresh job takes the
-    // CRL lock and reads the stored CRL on every replica on every pass
-    // (crl_refresh_interval_sec, 1h by default) and counts a failure, so a CRL
-    // that cannot be read, or whose lock cannot be taken, fails at least once
-    // an hour even on a deployment revoking nothing, and sooner on a busy one.
+    // A backend restart costs a failed pass or amendment, and the next one
+    // succeeds; increase(...) > 0 held that failure for the whole window (#596).
+    // Three, because one restart can count two. The root CRL refresh runs
+    // beside the CRL refresh on every deployment that sets no crl_chain: both
+    // check at startup and then every crl_refresh_interval_sec (1h by default),
+    // both read the stored CRL, with or without a root key, and each counts a
+    // read that fails. With crl_chain.file or crl_chain.urls set the root CRL
+    // refresh stands down and that job takes its place in the overlap: it takes
+    // the CRL lock, reads the same CRL and counts its failures here too, on its
+    // own ticker, every crl_chain.refresh_interval_sec (1h by default), started
+    // alongside this one -- a crl_chain.urls round whose merge failed waits the
+    // full interval rather than retrying sooner, except on a fresh store still
+    // held unready, where every retry of the backoff (30 seconds, doubling to
+    // the interval) counts. Below an hour that job counts more often: at 900
+    // seconds a storage outage longer than about 30 minutes reaches three from
+    // it alone, so raise crlUpdateThreshold to match a shorter interval.
+    //
+    // A CRL that stays unreadable still warns within about two and a quarter
+    // hours, since each tick then counts twice. The root CRL refresh takes the
+    // lock only to publish a re-issued CRL, so without crl_chain a lock that
+    // cannot be taken counts once a pass, and warns within about three and a
+    // quarter hours. Amendments have no cycle of their own, but the CRL refresh
+    // job takes the CRL lock and reads the stored CRL on every replica on every
+    // pass and counts a failure, so a CRL that cannot be read, or whose lock
+    // cannot be taken, fails at least once an hour even on a deployment revoking
+    // nothing, and sooner on a busy one.
     // Not where disable_crl_refresh is set: there is no refresh pass then, and
     // only the amendments vx-cadno attempts count. Nor for a CRL that reads
     // but cannot be signed or written: the pass signs and writes only when the
@@ -258,9 +265,9 @@
     // Once it is due, every pass counts it.
     //
     // Size the window to hold threshold + 1 refresh intervals. A persisting
-    // fault adds one per interval, and increase() needs a sample from before
-    // the oldest of them, so a window of exactly threshold intervals loses the
-    // oldest just as the next arrives and the alert flaps — the argument
+    // fault adds at least one per interval, and increase() needs a sample from
+    // before the oldest of them, so a window of exactly threshold intervals
+    // loses the oldest just as the next arrives and the alert flaps — the argument
     // crlChainWindow makes above. Widen it alongside any increase to
     // crl_refresh_interval_sec: a window too short to hold the threshold never
     // fires at all.
@@ -276,8 +283,8 @@
     // VxCadnoSupersedeFailing fires on one. A revocation an operator asked for,
     // a clean's included, is not in this list: it fails with an error to the
     // caller.
-    crlUpdateWindow: '3h',
-    crlUpdateThreshold: 2,
+    crlUpdateWindow: '4h',
+    crlUpdateThreshold: 3,
     crlUpdateFor: '15m',
 
     // --- CRL propagation across replicas ---

@@ -27,7 +27,12 @@ alerting rules for the vx-cadno exporter. It alerts on:
 - the **CRL** approaching its `NextUpdate` (warning) or having lapsed
   (critical). This covers **the CA certificate's own CRL only**: block 0 of the
   stored blob, which the background refresher keeps fresh regardless. Ancestor
-  CRLs are covered separately, by the upstream-CRL rules below;
+  CRLs are covered separately, by the upstream-CRL rules below. The root
+  certificate's CRL is one of them: while vx-cadno maintains it, it is re-issued
+  with a year of its five left and `VxCadnoUpstreamCRLExpiringSoon` stays quiet
+  at the default fraction; once the root key is offline, or a `crl_chain` source
+  is set, the alert fires at the configured fraction, which is the cue to
+  [re-sign it](../docs/ca-key-security.md#re-signing-the-root-certificates-crl);
 - **Upstream CRLs** in a published chain nearing or past their `NextUpdate`, and
   the five ways that chain goes wrong, each with its own remedy:
   - a
@@ -103,20 +108,22 @@ alerting rules for the vx-cadno exporter. It alerts on:
   them apart by log line (see [metrics](../docs/metrics.md)):
   - on filesystem and SQLite, a revocation that merely queued too long for its
     subject's lock;
-  - a CRL refresh, `crl_chain.file` refresh, `crl_chain.urls` merge or cleanup
-    step that stood aside for foreground CRL work for its whole step budget
-    (logged with `behind a priority caller`).
+  - a CRL refresh, root CRL refresh, `crl_chain.file` refresh, `crl_chain.urls`
+    merge or cleanup step that stood aside for foreground CRL work for its whole
+    step budget (logged with `behind a priority caller`).
 
-  The alert fires on two failures within three hours, not one. A backend restart that
-  catches a single amendment stays silent. A CRL that stays unreadable, or whose
-  lock cannot be taken, fails on every hourly refresh pass and warns by the
-  second, 15 minutes after it. A CRL that reads but cannot be signed or written
-  counts only when vx-cadno tries to amend it, because the refresh pass writes
-  only when the CRL is due. With `crl_chain.file` or `crl_chain.urls` set, that
-  job's own pass counts into the same counter. It does so once per interval,
-  since a failed `crl_chain.urls` merge waits the full interval too, except on a
-  fresh store still held unready. A restart that overlaps it and the CRL refresh
-  can therefore count two; see `crlUpdateThreshold` below.
+  The alert fires on three failures within four hours, not one. The root CRL
+  refresh runs beside the CRL refresh, on the same hourly interval, and each
+  counts a stored CRL it cannot read, so a backend restart that catches both
+  counts two and stays silent. A CRL that stays unreadable therefore counts
+  twice a pass and warns by the second, 15 minutes after it. One whose lock
+  cannot be taken may count only once a pass, and then warns by the third. A CRL
+  that reads but cannot be signed or written counts only when vx-cadno tries to
+  amend it, because the refresh pass writes only when the CRL is due. With
+  `crl_chain.file` or `crl_chain.urls` set, the root CRL refresh stands down and
+  that job's own pass counts instead. It does so once per interval, since a
+  failed `crl_chain.urls` merge waits the full interval too, except on a fresh
+  store still held unready; see `crlUpdateThreshold` below.
 
   A best-effort revocation vx-cadno does not retry, failing once, is reported by
   a rule that fires on one: `VxCadnoSupersedeFailing`, below, for a certificate
@@ -314,7 +321,7 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `caExpiryWarningSeconds` | 30 days | CA certificate expiry warning threshold. |
 | `caExpiryCriticalSeconds` | 7 days | CA certificate expiry critical threshold. |
 | `crlExpiryWarningSeconds` | 3 days | CRL `NextUpdate` warning threshold. **Keep it below a third of `crl_validity_days`, or below `crl_refresh_before_sec` if that is set**, or the alert can fire on a healthy CRL before vx-cadno is due to re-sign it. At 3 days, that affects a `crl_validity_days` of 9 or less. |
-| `upstreamCRLExpiryWarningFraction` | `0.1` | `VxCadnoUpstreamCRLExpiringSoon` fires once less than this fraction of an upstream CRL's own lifetime (`nextUpdate` − `thisUpdate`) remains. **Keep it below what each upstream has left when it re-signs**, or the alert fires before every re-sign: OpenBao and Vault with `auto_rebuild` leave a sixth of a 72-hour CRL, and a parent that re-signs a 30-day CRL weekly leaves three quarters. One that re-signs only inside a short overlap before `nextUpdate` leaves less. Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours) leaves at most 1/11. The alert therefore fires for hours before each re-sign of a weekly CRL and for days before each re-sign of a monthly one. Lengthen that CA's CRL overlap period, or set this below overlap ÷ (publication period + overlap). |
+| `upstreamCRLExpiryWarningFraction` | `0.1` | `VxCadnoUpstreamCRLExpiringSoon` fires once less than this fraction of an upstream CRL's own lifetime (`nextUpdate` − `thisUpdate`) remains. **Keep it below what each upstream has left when it re-signs**, or the alert fires before every re-sign: OpenBao and Vault with `auto_rebuild` leave a sixth of a 72-hour CRL, and a parent that re-signs a 30-day CRL weekly leaves three quarters. One that re-signs only inside a short overlap before `nextUpdate` leaves less. Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours) leaves at most 1/11. The alert therefore fires for hours before each re-sign of a weekly CRL and for days before each re-sign of a monthly one. Lengthen that CA's CRL overlap period, or set this below overlap ÷ (publication period + overlap). Keep it below a fifth in any case while vx-cadno maintains the root certificate's CRL: it re-issues that one with a year of its five left, so at `0.2` or more the alert fires for a CRL that needs nobody. |
 | `upstreamCRLExpiryWarningSeconds` | `0` (off) | An absolute floor on that warning: it fires once less than the larger of the fraction's window and this remains. Set it where a person has to act on the warning: with `crl_chain.file` or an imported chain, this alert is the only sign that the refresh has stopped, and a tenth of a 30-day CRL is three days. Also set it where an upstream's CRL lives 10 hours or less, since a tenth of that does not outlast `expiryFor`. It applies to every issuer, so a floor above a short-lived upstream's re-sign margin fires permanently for it. It is also the whole threshold where the lifetime cannot be worked out: an issuer with no `vx_cadno_crl_chain_this_update_timestamp_seconds` series beside it, or a CRL whose `thisUpdate` is not before its `nextUpdate`. |
 | `crlChainWindow` | `2h` | Window over which chain-refresh failures, discards, regressions and removals are counted (fetch failures have their own, below). Twice the default `crl_chain.refresh_interval_sec`, so that two increments are always in range: at exactly one interval a single unchanging fault fires, resolves and re-fires forever, because the older sample ages out before the next increment lands. Keep it at twice the interval if you change that setting. |
 | `crlChainFor` | `15m` | `for:` debounce for the upstream-chain and upstream-fetch alerts. |
@@ -332,8 +339,8 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `cleanFailureWindow` | `1h` | How long one failed clean step keeps `VxCadnoCleanIncomplete` firing. |
 | `signerUnresponsiveFor` | `5m` | `for:` dwell for `VxCadnoSignerUnresponsive`. The frontend asks the signer once per scrape and waits five seconds, so one slow answer costs one scrape; this keeps that from paging. |
 | `openBaoUnauthenticatedFor` | `5m` | `for:` dwell for `VxCadnoOpenBaoUnauthenticated`. The signer retries a failed login every five seconds, whether the login was its own or one a request prompted, so this is about sixty attempts. |
-| `crlUpdateWindow` | `3h` | Window over which CRL-update failures are counted (the metric is a restart-resetting counter). The CRL refresh job takes the CRL lock and reads the stored CRL on every pass, so a CRL that stays unreadable, or whose lock cannot be taken, fails at least once per `crl_refresh_interval_sec` (1h by default). One that reads but cannot be signed or written counts only when vx-cadno tries to amend it, until the CRL is due for re-signing; from then on every pass counts it. Keep the window at least `crlUpdateThreshold` + 1 intervals: at exactly the threshold a persistent fault flaps, and below it the alert never fires. Raise it alongside that setting. |
-| `crlUpdateThreshold` | `2` | Failures within `crlUpdateWindow` before the CRL-update-failure alert fires. Above one so that a backend restart costing a single amendment stays silent. With `crl_chain.file` or `crl_chain.urls` set, that job counts into the same counter once per `crl_chain.refresh_interval_sec`. That is the file's refresh pass, or a fetch round whose merge failed, which waits the full interval rather than retrying sooner. So a restart that overlaps both it and the CRL refresh counts two and fires; set this to `3`, and `crlUpdateWindow` to `4h`, if you want those silent. Those numbers assume the hourly default: at a shorter interval that job counts more often (at 900 seconds, a storage outage longer than about 15 minutes reaches two from it alone), so raise the threshold to match. The one exception is a fresh store held unready for `crl_chain.urls`, whose failed merges keep the backoff a failed entry gets (30 seconds, doubling up to the interval): a restart there can count several. |
+| `crlUpdateWindow` | `4h` | Window over which CRL-update failures are counted (the metric is a restart-resetting counter). The CRL refresh job takes the CRL lock and reads the stored CRL on every pass, so a CRL that stays unreadable, or whose lock cannot be taken, fails at least once per `crl_refresh_interval_sec` (1h by default). One that reads but cannot be signed or written counts only when vx-cadno tries to amend it, until the CRL is due for re-signing; from then on every pass counts it. Keep the window at least `crlUpdateThreshold` + 1 intervals: at exactly the threshold a persistent fault flaps, and below it the alert never fires. Raise it alongside that setting. |
+| `crlUpdateThreshold` | `3` | Failures within `crlUpdateWindow` before the CRL-update-failure alert fires. Above two because one backend restart can count two: the root CRL refresh runs beside the CRL refresh on the same interval, and each counts a stored CRL it cannot read. With `crl_chain.file` or `crl_chain.urls` set, the root CRL refresh stands down and that job counts into the same counter instead, once per `crl_chain.refresh_interval_sec`. That is the file's refresh pass, or a fetch round whose merge failed, which waits the full interval rather than retrying sooner. The default assumes that interval's hourly default: at a shorter one that job counts more often (at 900 seconds, a storage outage longer than about 30 minutes reaches three from it alone), so raise the threshold to match. The one exception is a fresh store held unready for `crl_chain.urls`, whose failed merges keep the backoff a failed entry gets (30 seconds, doubling up to the interval): a restart there can count several. |
 | `crlUpdateFor` | `15m` | `for:` debounce for the CRL-update-failure alert. Once the threshold is crossed `increase()` stays above it until the window passes the older failures, so this delays the alert rather than filtering a transient. |
 | `crlSyncWindow` | `10m` | Window over which CRL-reload failures are counted (the metric is a restart-resetting counter). Keep it at least `crlSyncThreshold` + 1 times `crl_sync_interval_sec` (60s by default), and raise it alongside that setting, or the alert can never fire. |
 | `crlSyncThreshold` | `3` | Failed reloads within `crlSyncWindow` before the CRL-reload-failure alert fires. A backend restart costs one; a replica holding a rotated CA certificate fails every pass. |

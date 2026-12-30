@@ -23,17 +23,26 @@ import (
 	"context"
 	"crypto"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"math/big"
+	"os"
+	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
+
+// LockNameBootstrap is the lock held while the CA certificate and keys are
+// created or replaced, exported for offline commands that act on them.
+const LockNameBootstrap = "bootstrap"
 
 // Named lock identifiers used with StorageService.WithLock. These names
 // are stable across releases since every replica must agree on them for
@@ -48,7 +57,7 @@ import (
 // A subject lock needs no registration: lockSubjectPrefix is precisely what
 // keeps it in the hashed half, where it belongs.
 const (
-	lockNameBootstrap = "bootstrap"
+	lockNameBootstrap = LockNameBootstrap
 	lockNameCRL       = "crl"
 	lockSubjectPrefix = "subject:"
 )
@@ -165,7 +174,10 @@ func (c *CA) Init(ctx context.Context) error {
 	// distributed lock. Once a CA exists, all replicas can read it.
 	loadErr := c.loadCA(ctx)
 	if loadErr == nil {
-		return c.finishLoadExisting(ctx, c.seedSupportingState)
+		if err := c.finishLoadExisting(ctx, c.seedSupportingState); err != nil {
+			return err
+		}
+		return c.setUpRootCRLReissue(ctx)
 	}
 
 	// When using an external signer (key isolation mode), the frontend must
@@ -181,7 +193,7 @@ func (c *CA) Init(ctx context.Context) error {
 	// replicas into writing different CAs.
 	ctx, cancel := context.WithTimeout(ctx, LockTimeout)
 	defer cancel()
-	return c.Storage.WithLock(ctx, lockNameBootstrap, func() error {
+	if err := c.Storage.WithLock(ctx, lockNameBootstrap, func() error {
 		if err := c.loadCA(ctx); err == nil {
 			slog.Info("Loaded the CA certificate and key another replica bootstrapped", "cert", c.Storage.CACertPath())
 			// ...Locked: we are inside the bootstrap critical section, and
@@ -196,6 +208,14 @@ func (c *CA) Init(ctx context.Context) error {
 		if errKey != nil {
 			return fmt.Errorf("checking CA key: %w", errKey)
 		}
+		// A root key with no CA certificate is left over from a bootstrap that
+		// was interrupted, or from a certificate since removed. Bootstrapping
+		// over it would destroy it.
+		hasRootKey, errRoot := c.Storage.HasCARootKey(ctx)
+		if errRoot != nil {
+			return fmt.Errorf("checking root key: %w", errRoot)
+		}
+		rootKeyAt := c.Storage.CARootKeyLocation()
 		// Fail closed when a CA key already exists but the certificate does
 		// not. Two situations produce that state and bootstrapping ruins both:
 		//
@@ -218,12 +238,16 @@ func (c *CA) Init(ctx context.Context) error {
 			if c.KeyProvider != nil {
 				where = "at the configured key provider"
 			}
+			alsoRoot := ""
+			if hasRootKey {
+				alsoRoot = fmt.Sprintf(". A root key is stored too (%s): if you remove the CA key to bootstrap afresh, remove it too", rootKeyAt)
+			}
 			return fmt.Errorf("a CA key already exists %s but the CA certificate is missing: refusing to "+
 				"bootstrap, as that would replace the key and invalidate every certificate issued under it. "+
 				"If a certificate signing request is outstanding, install the signed chain with "+
 				"'vx-cadno import-ca-cert'; otherwise restore the CA certificate, or remove the orphaned "+
-				"key (see the storage backends guide for how, per backend) to bootstrap afresh: %w",
-				where, loadErr)
+				"key (see the storage backends guide for how, per backend) to bootstrap afresh%s: %w",
+				where, alsoRoot, loadErr)
 		}
 		// The mirror case, and the argument for refusing is the same one. A
 		// certificate with no key cannot sign anything, so bootstrapping does
@@ -241,6 +265,11 @@ func (c *CA) Init(ctx context.Context) error {
 				"Restore the key, or remove the CA certificate to bootstrap afresh — which retires the current "+
 				"CA certificate and requires every agent to be re-enrolled: %w", where, loadErr)
 		}
+		if !hasCert && hasRootKey {
+			return fmt.Errorf("a root key is already stored (%s) but the CA certificate is missing: refusing to "+
+				"bootstrap, as that would replace the root key. Restore the CA certificate, or remove the "+
+				"orphaned root key to bootstrap afresh: %w", rootKeyAt, loadErr)
+		}
 		if !hasCert || !hasKey {
 			if c.NoBootstrap {
 				return fmt.Errorf("no CA certificate or key exists in the configured storage, and this caller "+
@@ -250,7 +279,10 @@ func (c *CA) Init(ctx context.Context) error {
 			return c.bootstrapCA(ctx)
 		}
 		return fmt.Errorf("failed to load the existing CA certificate and key: %w", loadErr)
-	})
+	}); err != nil {
+		return err
+	}
+	return c.setUpRootCRLReissue(ctx)
 }
 
 // finishLoadExisting runs the post-load bookkeeping (serial index, CRL
@@ -323,18 +355,19 @@ func (c *CA) seedSupportingState(ctx context.Context) error {
 // bootstrap lock, and c.mu along with it — Init is the only caller of either
 // variant, and it holds c.mu across the whole of itself.
 //
-// The public key is also a backfill: a bootstrap that failed on that blob
-// leaves a cert and key that load cleanly forever after, so this is the only
-// path that would ever write it again.
+// The public key is also a backfill, for a cert and key that arrived without
+// it: nothing else rewrites that blob, so this is the only path that would ever
+// write it.
 func (c *CA) seedSupportingStateLocked(ctx context.Context) error {
-	// The public key first, and before the CRL short-circuit below, because
-	// this is the one blob nothing else ever rewrites: bootstrapCA writes it
-	// before the CRL, so a bootstrap that failed on it leaves a CA whose key
-	// and certificate load cleanly forever after while ca_pub.pem stays
-	// missing. Taken from the certificate rather than the key because it is
-	// the public component every consumer already trusts, and because it is
-	// available whether the key is local or at a provider. Idempotent, so a
-	// replica that lost the race simply rewrites identical bytes.
+	// The public key first, and before the CRL short-circuit below, because this
+	// is the one blob nothing else ever rewrites. bootstrapCA writes it before
+	// the certificate, but earlier releases wrote it after, so one of their
+	// bootstraps that failed on it left a cert and key that load cleanly with
+	// ca_pub.pem missing, as a mounted cert and key may too. Taken from the
+	// certificate rather than the key because it is the public component every
+	// consumer already trusts, and because it is available whether the key is
+	// local or at a provider. Idempotent, so a replica that lost the race simply
+	// rewrites identical bytes.
 	if err := savePubKeyPEM(ctx, c.Storage, c.CACert.PublicKey); err != nil {
 		return fmt.Errorf("writing CA public key: %w", err)
 	}
@@ -346,11 +379,22 @@ func (c *CA) seedSupportingStateLocked(ctx context.Context) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("re-checking CRL: %w", err)
 	}
-	crl, err := newEmptyCRL(c.CACert, c.CAKey, c.CRLValidityDuration())
+	// A root key that is not usable gets no CRL. One that cannot be read fails
+	// the seeding: writing the CRL blob without the root's CRL would be final,
+	// as nothing creates that CRL once the blob exists.
+	rootKey, root, err := c.loadRootKey(ctx)
+	if err != nil {
+		if !errors.Is(err, ErrNoUsableRootKey) {
+			return err
+		}
+		if err := c.warnIfRootCRLUnpublished(ctx, err); err != nil {
+			return err
+		}
+	}
+	_, crlPEM, err := c.initialCRLs(root, rootKey)
 	if err != nil {
 		return fmt.Errorf("creating initial CRL: %w", err)
 	}
-	crlPEM := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: crl.Raw})
 	// Bootstrap-only write: runs before any CRL consumer exists, so it
 	// deliberately skips the crlNotify signal (see signCRLLocked).
 	if err := c.Storage.UpdateCRL(ctx, crlPEM); err != nil {
@@ -370,6 +414,32 @@ func (c *CA) seedSupportingStateLocked(ctx context.Context) error {
 	}
 	slog.Info("Seeded CA supporting state for existing cert+key",
 		"cert", c.Storage.CACertPath())
+	return nil
+}
+
+// warnIfRootCRLUnpublished reports a CRL blob about to be written without the
+// CRL of a root certificate that the stored bundle holds, for want of a usable
+// root key; reason says why there is none. Nothing adds that CRL later.
+func (c *CA) warnIfRootCRLUnpublished(ctx context.Context, reason error) error {
+	bundlePEM, err := c.Storage.GetCACert(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the CA bundle for the root certificate: %w", err)
+	}
+	// Only the first certificate has been parsed to get this far. A later one
+	// that does not parse is not a reason to refuse the start.
+	bundle, err := ParseCABundle(bundlePEM)
+	if err != nil {
+		slog.Warn("Could not read the certificate bundle to tell whether the root certificate's CRL is missing",
+			"error", err)
+		return nil
+	}
+	if slices.ContainsFunc(bundle[1:], func(cert *x509.Certificate) bool {
+		return bytes.Equal(cert.RawSubject, cert.RawIssuer)
+	}) {
+		slog.Warn("The root certificate's CRL is not published, so agents that check revocation for the whole "+
+			"chain will refuse connections: publish it through crl_chain, or with 'vx-cadno-ctl import --crl-chain'",
+			"reason", reason)
+	}
 	return nil
 }
 
@@ -443,6 +513,55 @@ func (c *CA) loadCA(ctx context.Context) error {
 	return nil
 }
 
+// IdentifyRootKey says which key the stored root key bytes keyPEM hold and which
+// certificate it belongs to. The fingerprint is the lowercase hex SHA-256 of the
+// key's PKIX-encoded public key, so it is the same whether the key is stored
+// encrypted or not. It is empty when keyPEM cannot be parsed or decrypted.
+//
+// The errors are loadRootKey's: ErrNoUsableRootKey where the key cannot be used,
+// which may still come with a fingerprint, and any other error where the store
+// could not be read. It needs no Init.
+func (c *CA) IdentifyRootKey(ctx context.Context, keyPEM []byte) (string, *x509.Certificate, error) {
+	key, root, matchErr := c.matchRootKey(ctx, keyPEM)
+	if key == nil {
+		return "", nil, matchErr
+	}
+	der, err := x509.MarshalPKIXPublicKey(key.Public())
+	if err != nil {
+		return "", nil, fmt.Errorf("encoding the root key's public key: %w", err)
+	}
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:]), root, matchErr
+}
+
+// ParseRootKey parses root key bytes in either form a root key is stored in:
+// vx-cadno's own envelope, decrypted under KeyPassphrase, or plaintext.
+// encrypted reports that keyPEM is in that envelope, which the PEM block alone
+// tells, so it is set on an error too; a key another tool encrypted is not in
+// it, nor is an envelope cut short, as no passphrase opens either. It reads
+// nothing from the store and needs no Init.
+func (c *CA) ParseRootKey(keyPEM []byte) (key crypto.Signer, encrypted bool, err error) {
+	block, _ := pem.Decode(keyPEM)
+	if block == nil {
+		return nil, false, errors.New("the key is not PEM-encoded")
+	}
+	encrypted = isEncryptedPEM(block) && checkKeyEnvelope(block.Bytes) == nil
+	key, err = c.parseStoredKey(block)
+	if err != nil {
+		return nil, encrypted, err
+	}
+	return key, encrypted, nil
+}
+
+// parseStoredKey parses a private key block as it is stored, decrypting it
+// first if it is encrypted.
+func (c *CA) parseStoredKey(block *pem.Block) (crypto.Signer, error) {
+	if isEncryptedPEM(block) {
+		return decryptCAKey(block, c.KeyPassphrase, c.Storage.CADir(), needStoredKeyEncrypted)
+	}
+	return parsePrivateKeyDER(block.Type, block.Bytes)
+}
+
 // loadCAKeyFromDisk reads and parses the CA private key from disk.
 // Supports RSA (PKCS1, PKCS8), ECDSA (SEC1, PKCS8), and encrypted PEM.
 func (c *CA) loadCAKeyFromDisk(ctx context.Context) error {
@@ -455,21 +574,11 @@ func (c *CA) loadCAKeyFromDisk(ctx context.Context) error {
 		return fmt.Errorf("failed to decode CA key PEM")
 	}
 
-	// Handle encrypted keys: decrypt first, then parse the PKCS#8 DER.
-	if isEncryptedPEM(block) {
-		signer, err := decryptCAKey(block, c.KeyPassphrase, c.Storage.CADir(), needStoredKeyEncrypted)
-		if err != nil {
-			return err
-		}
-		c.CAKey = signer
-		return nil
-	}
-
-	key, err := parsePrivateKeyDER(block.Type, block.Bytes)
+	key, err := c.parseStoredKey(block)
 	if err != nil {
 		return err
 	}
-	if c.EncryptCAKey {
+	if c.EncryptCAKey && !isEncryptedPEM(block) {
 		c.plaintextKeyWarning.Do(c.warnPlaintextKey)
 	}
 	c.CAKey = key
@@ -508,7 +617,15 @@ func (c *CA) warnPlaintextKey() {
 		"see \"Encrypting a key that already exists\" in docs/ca-key-security.md", args...)
 }
 
-func (c *CA) bootstrapCA(ctx context.Context) error {
+func (c *CA) bootstrapCA(ctx context.Context) (retErr error) {
+	// The CA key is written before the root key, so a place that will not take
+	// the root key is refused before either.
+	if c.RootKeyOut == "" && c.KeyProvider == nil {
+		if err := c.Storage.CheckCARootKeyWritable(); err != nil {
+			return err
+		}
+	}
+
 	hostname := c.Hostname
 	if hostname == "" {
 		hostname = "puppet"
@@ -552,6 +669,27 @@ func (c *CA) bootstrapCA(ctx context.Context) error {
 		caValidity = time.Duration(c.CAValidityDays) * 24 * time.Hour
 	}
 
+	// The root above the CA certificate. A key provider holds one key, and a
+	// root key in ordinary storage above a key held there would undo the point
+	// of the provider, so with one the CA certificate is self-signed.
+	var rootKey crypto.Signer
+	var root *x509.Certificate
+	if c.KeyProvider == nil {
+		if rootKey, err = generateKey(keyCfg); err != nil {
+			return fmt.Errorf("failed to generate the root key: %w", err)
+		}
+		rootSubject, err := rootSubjectName(c.CASubject)
+		if err != nil {
+			return err
+		}
+		if root, err = newRootCertificate(rootKey, rootSubject, caValidity, now); err != nil {
+			return err
+		}
+	} else {
+		slog.Info("Creating a single self-signed CA certificate, as a key provider holds only the CA key: " +
+			"for a root certificate above it, use 'vx-cadno csr' and 'vx-cadno import-ca-cert'")
+	}
+
 	template := &x509.Certificate{
 		SerialNumber:          serialNumber,
 		Subject:               subject,
@@ -571,7 +709,13 @@ func (c *CA) bootstrapCA(ctx context.Context) error {
 		template.MaxPathLenZero = (c.CAPathLength == 0)
 	}
 
-	certBytes, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	// x509 takes the authority key identifier from the root's subject key
+	// identifier when the root is the parent.
+	parent, parentKey := template, key
+	if root != nil {
+		parent, parentKey = root, rootKey
+	}
+	certBytes, err := x509.CreateCertificate(rand.Reader, template, parent, key.Public(), parentKey)
 	if err != nil {
 		return fmt.Errorf("failed to create CA cert: %w", err)
 	}
@@ -584,70 +728,158 @@ func (c *CA) bootstrapCA(ctx context.Context) error {
 	c.CACert = parsedCert
 	c.markReadyLocked()
 
-	// Save private key. Skipped entirely when KeyProvider is set: the key
-	// lives at its provider (e.g. an OpenBao Transit key) and there is no
-	// local blob to write or encrypt.
+	// Everything is encoded and signed before the first write, so that a
+	// passphrase that cannot be resolved, or a signature that fails, leaves
+	// nothing behind.
+	var keyPEM, rootKeyPEM []byte
 	if c.KeyProvider == nil {
-		keyPEM, err := c.marshalCAKeyForStorage(key)
-		if err != nil {
+		if keyPEM, err = c.marshalCAKeyForStorage(key); err != nil {
 			return err
 		}
+	}
+	// The CA certificate, with the root that signed it after it.
+	bundle := []*x509.Certificate{parsedCert}
+	if root != nil {
+		if c.RootKeyOut != "" {
+			rootKeyPEM, err = EncodeOfflineRootKey(rootKey, c.RootKeyOutPassphrase, c.RootKeyOutUnencrypted)
+		} else {
+			rootKeyPEM, err = c.marshalCAKeyForStorage(rootKey)
+		}
+		if err != nil {
+			return fmt.Errorf("encoding the root key: %w", err)
+		}
+		bundle = append(bundle, root)
+	}
+	crl, crlPEM, err := c.initialCRLs(root, rootKey)
+	if err != nil {
+		return err
+	}
+
+	// A root key bound for RootKeyOut is written first: an existing or
+	// uncreatable file then fails the bootstrap with the store untouched.
+	if root != nil && c.RootKeyOut != "" {
+		if err := writeNewKeyFile(c.RootKeyOut, rootKeyPEM); err != nil {
+			return fmt.Errorf("failed to write the root key: %w", err)
+		}
+		// The file outlives a bootstrap that fails from here on, and whether it
+		// is then spare or the only copy turns on the certificate bundle.
+		defer func() {
+			if retErr != nil {
+				retErr = fmt.Errorf("%w\nThe root key had already been written to %s. If the cadir holds no "+
+					"ca_crt.pem, the bootstrap did not complete: delete that file, and, if the cadir was empty "+
+					"before this run, delete what the run left in it too, then run it again. If ca_crt.pem is "+
+					"there, that file is the only copy of the root key: keep it", retErr, c.RootKeyOut)
+			}
+		}()
+	}
+
+	// The certificate bundle is written last: it is the single commit point of a
+	// bootstrap. A crash or a failed write before it leaves a CA key without a
+	// certificate, which Init refuses rather than bootstrapping again, and once
+	// it exists everything else a bootstrap writes does too.
+	//
+	// Private keys first, the CA key before the root's. Skipped entirely when
+	// KeyProvider is set: the key lives at its provider (e.g. an OpenBao Transit
+	// key) and there is no local blob to write or encrypt.
+	rootKeyStored := false
+	if c.KeyProvider == nil {
 		if err := c.Storage.SaveCAKey(ctx, keyPEM); err != nil {
 			return fmt.Errorf("failed to write CA key: %w", err)
+		}
+		if c.RootKeyOut == "" {
+			if err := c.Storage.SaveCARootKey(ctx, rootKeyPEM); err != nil {
+				return c.incompleteBootstrapError(fmt.Errorf("failed to write the root key: %w", err), rootKeyStored)
+			}
+			rootKeyStored = true
 		}
 		if c.EncryptCAKey {
 			logCAKeyStoredEncrypted()
 		}
 	}
 
-	// Save CA cert.
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certBytes})
-	if err := c.Storage.SaveCACert(ctx, certPEM); err != nil {
-		return fmt.Errorf("failed to write CA cert: %w", err)
-	}
-
-	// Write a public key file alongside the cert. Reported rather than
-	// discarded, like every other write here and like the import path: nothing
-	// recreates this blob later, because a second start finds a key and a
-	// certificate and goes to loadCA. A failure swallowed here is therefore
-	// permanent, and leaves the storage layout documented in
-	// docs/storage-backends.md incomplete with no operator-visible signal.
-	// Named as a write failure because that is the only half reachable here:
+	// The public key file kept alongside the certificate. Named as a write
+	// failure because that is the only half reachable here:
 	// x509.CreateCertificate above has already marshalled this same public key
 	// into the certificate, so a key savePubKeyPEM could not encode would have
 	// failed the bootstrap long before this line.
 	if err := savePubKeyPEM(ctx, c.Storage, key.Public()); err != nil {
-		return fmt.Errorf("failed to write CA public key (the CA key and certificate are "+
-			"already written; the next start will complete the remaining state): %w", err)
+		return c.incompleteBootstrapError(fmt.Errorf("failed to write CA public key: %w", err), rootKeyStored)
 	}
 
-	// Generate empty CRL.
-	crl, err := newEmptyCRL(c.CACert, c.CAKey, c.CRLValidityDuration())
-	if err != nil {
-		return err
-	}
-	crlPEM := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: crl.Raw})
 	// Bootstrap-only write: runs before any CRL consumer exists, so it
 	// deliberately skips the crlNotify signal (see signCRLLocked).
 	if err := c.Storage.UpdateCRL(ctx, crlPEM); err != nil {
-		return fmt.Errorf("failed to write initial CRL: %w", err)
+		return c.incompleteBootstrapError(fmt.Errorf("failed to write initial CRL: %w", err), rootKeyStored)
 	}
-
-	// Cache the CRL we just created. newEmptyCRL returns it parsed, so there is
-	// nothing to re-parse and no second failure mode to report.
-	c.installCachedCRLLocked(crl)
 
 	// Touch inventory.
 	if err := c.Storage.TouchInventory(ctx); err != nil {
-		return fmt.Errorf("failed to create inventory: %w", err)
+		return c.incompleteBootstrapError(fmt.Errorf("failed to create inventory: %w", err), rootKeyStored)
 	}
 
-	slog.Info("CA certificate and key bootstrapped",
+	if err := c.Storage.SaveCACert(ctx, EncodeCABundle(bundle)); err != nil {
+		return c.incompleteBootstrapError(fmt.Errorf("failed to write CA cert: %w", err), rootKeyStored)
+	}
+
+	// Cache the CA certificate's own CRL. It is returned parsed, so there is
+	// nothing to re-parse and no second failure mode to report.
+	c.installCachedCRLLocked(crl)
+
+	attrs := []any{
 		"cn", template.Subject.CommonName,
 		"algo", string(keyCfg.Algo),
 		"size", keyCfg.Size,
 		"cadir", c.Storage.CADir(),
-	)
+	}
+	if root != nil {
+		attrs = append(attrs, "root_cn", root.Subject.CommonName)
+	}
+	slog.Info("CA certificate and key bootstrapped", attrs...)
+	return nil
+}
+
+// incompleteBootstrapError annotates a bootstrap write that failed after the CA
+// key was stored. With no CA certificate there, Init refuses the next start until
+// every key the bootstrap stored is removed. A bootstrap never removes key
+// material itself, so the error has to say which keys those are. Removal is
+// conditional on that refusal, because a remote backend can report an error for a
+// certificate write that was committed, and the keys are then in use.
+func (c *CA) incompleteBootstrapError(err error, rootKeyStored bool) error {
+	keys := "the CA key"
+	if c.KeyProvider != nil {
+		keys = "the CA key at the configured key provider"
+	}
+	if rootKeyStored {
+		keys = fmt.Sprintf("the CA key and the root key (%s)", c.Storage.CARootKeyLocation())
+	}
+	return fmt.Errorf("%w. The bootstrap may not have completed: start vx-cadno again, and only if that start "+
+		"is refused because no CA certificate is stored, remove %s (see the storage backends guide for how, "+
+		"per backend) to bootstrap afresh", err, keys)
+}
+
+// writeNewKeyFile creates path holding a private key, at 0600, and never
+// replaces anything already there. The file and its directory are flushed,
+// because this may be the only copy of the key. A failure leaves no file behind.
+func writeNewKeyFile(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, storage.FilePermPrivate)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		// Ours to remove: O_EXCL says this call created it.
+		return errors.Join(err, os.Remove(path))
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return errors.Join(fmt.Errorf("opening the directory of %s to flush it: %w", path, err), os.Remove(path))
+	}
+	if err := errors.Join(dir.Sync(), dir.Close()); err != nil {
+		return errors.Join(fmt.Errorf("flushing the directory of %s: %w", path, err), os.Remove(path))
+	}
 	return nil
 }
 

@@ -83,6 +83,7 @@ var _ = Describe("the role on every log record", func() {
 		Entry("the single-process server", roleSingleProcess),
 		Entry("an offline mint", "generate"),
 		Entry("an offline inventory rebuild", "rebuild-inventory-hmac"),
+		Entry("an offline root key export", "export-root-key"),
 	}
 
 	DescribeTable("labels the record in the JSON logfile",

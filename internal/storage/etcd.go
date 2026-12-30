@@ -137,6 +137,7 @@ var etcdLayout = map[string]string{
 	KeyCACert:        "ca/cert",
 	KeyCAPubKey:      "ca/pubkey",
 	KeyCAKey:         "ca/key",
+	KeyCARootKey:     "ca/root_key",
 	KeyCRL:           "ca/crl",
 	KeySerial:        "serial",
 	KeyInventory:     etcdInvDataSub,

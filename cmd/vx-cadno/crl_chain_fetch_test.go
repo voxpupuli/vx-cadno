@@ -36,6 +36,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/config"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The round this job runs, against a real upstream over HTTP. Whether the job
@@ -55,6 +56,7 @@ var _ = Describe("CRL chain fetch", func() {
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		upstream, upsCRL = chainUpstreamCA("Upstream Root CA")

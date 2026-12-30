@@ -33,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -201,6 +202,9 @@ var _ = Describe("Collector", func() {
 		// ECDSA because the default, RSA 4096, took a second or more per spec,
 		// and nothing the collector reports depends on the CA key's algorithm.
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		if slices.Contains(CurrentSpecReport().Labels(), testutil.SingleTierLabel) {
+			Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
+		}
 		Expect(myCA.Init(ctx)).To(Succeed())
 	})
 
@@ -642,13 +646,39 @@ var _ = Describe("Collector", func() {
 			"the failure counter is exported regardless")
 	})
 
-	It("reports no upstream CRL series on a CA with no chain", func() {
-		// The common case, and the reason the series is separate: a
-		// self-signed root has no upstream, so nothing labelled appears and
-		// the shipped expiry alerts see exactly the one series they always saw.
+	It("reports no upstream CRL series on a CA with no chain", Label(testutil.SingleTierLabel), func() {
+		// The reason the series is separate: a single self-signed CA
+		// certificate has no upstream, so nothing labelled appears and the
+		// shipped expiry alerts see the one series of its own CRL.
 		g := gather(metrics.NewCollector(myCA))
 		Expect(g["vx_cadno_crl_chain_next_update_timestamp_seconds"]).To(BeNil())
 		Expect(g["vx_cadno_crl_chain_this_update_timestamp_seconds"]).To(BeNil())
+	})
+
+	It("reports the root's CRL as an upstream series on a two-tier bootstrap", func() {
+		bundlePEM, err := store.GetCACert(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		bundle, err := ca.ParseCABundle(bundlePEM)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(bundle).To(HaveLen(2))
+		root := map[string]string{"issuer": bundle[1].Subject.String()}
+		crlPEM, err := store.GetCRL(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		// The CA certificate's own CRL comes first, the root's after it.
+		_, rootCRL := pem.Decode(crlPEM)
+
+		g := gather(metrics.NewCollector(myCA))
+
+		for name, want := range map[string]time.Time{
+			"vx_cadno_crl_chain_next_update_timestamp_seconds": upstreamCRLNextUpdate(rootCRL),
+			"vx_cadno_crl_chain_this_update_timestamp_seconds": upstreamCRLThisUpdate(rootCRL),
+		} {
+			Expect(g[name]).NotTo(BeNil(), name)
+			Expect(g[name].GetMetric()).To(HaveLen(1), name)
+			series := g.findByLabels(name, root)
+			Expect(series).NotTo(BeNil(), "%s has no series for the root certificate", name)
+			Expect(gaugeValue(series)).To(BeNumerically("~", float64(want.Unix()), 1), name)
+		}
 	})
 
 	// The four unlabelled chain counters must be exported on a CA that has
@@ -683,7 +713,7 @@ var _ = Describe("Collector", func() {
 		}
 	})
 
-	It("exports both chain counters by name, and at their value", func() {
+	It("exports both chain counters by name, and at their value", Label(testutil.SingleTierLabel), func() {
 		// Neither name appeared in any spec. Deleting either MustNewConstMetric
 		// line, or renaming either series, left the suite green -- while
 		// VxCadnoUpstreamCRLDiscarded and VxCadnoUpstreamCRLRefreshFailing
@@ -860,7 +890,7 @@ var _ = Describe("Collector", func() {
 		}
 	})
 
-	It("exports the removal counter by name, and at its value", func() {
+	It("exports the removal counter by name, and at its value", Label(testutil.SingleTierLabel), func() {
 		// The only one of the four chain counters never gathered in a spec, and
 		// the worst to leave uncovered: VxCadnoUpstreamCRLRemoved routes on this
 		// name, and the condition behind it is invisible from every other angle
@@ -911,7 +941,7 @@ var _ = Describe("Collector", func() {
 			To(Equal(0.0), "an ancestor the file omits is not a CRL the bundle refused")
 	})
 
-	It("counts a stale upstream CRL separately from an unvouched-for one", func() {
+	It("counts a stale upstream CRL separately from an unvouched-for one", Label(testutil.SingleTierLabel), func() {
 		// The two share nothing but the word "dropped": a discard means the CA
 		// bundle is incomplete, a regression means the file is stale. They had
 		// one counter between them, so a rolled-back mirror fired

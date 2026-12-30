@@ -54,7 +54,7 @@ var _ = Describe("Key encryption", func() {
 
 			block, _ := pem.Decode(encPEM)
 			Expect(block).NotTo(BeNil())
-			Expect(block.Type).To(Equal(encryptedPEMType))
+			Expect(block.Type).To(Equal(EncryptedPEMType))
 
 			pkcs8DER, err := decryptKeyDER(block.Bytes, passphrase)
 			Expect(err).NotTo(HaveOccurred())
@@ -404,6 +404,74 @@ var _ = Describe("Key encryption", func() {
 		Entry("names a configured variable", KeyPassphraseConfig{PassphraseEnvVar: "SITE_CA_KEY_PASSPHRASE"}, "SITE_CA_KEY_PASSPHRASE"),
 	)
 
+	Describe("ReadRootKeyPassphrase", func() {
+		BeforeEach(func() {
+			GinkgoT().Setenv(DefaultPassphraseEnvVar, "")
+		})
+
+		DescribeTable("takes the first line verbatim, as the CA key passphrase is taken",
+			func(content, want string) {
+				path := filepath.Join(GinkgoT().TempDir(), "passphrase")
+				Expect(os.WriteFile(path, []byte(content), 0o600)).To(Succeed())
+				Expect(ReadRootKeyPassphrase(context.Background(), path, KeyPassphraseConfig{})).To(Equal([]byte(want)))
+				Expect(readPassphraseFile(path)).To(Equal([]byte(want)))
+			},
+			Entry("no newline", "secret", "secret"),
+			Entry("LF, with more after it", "secret\nnot this\n", "secret"),
+			Entry("surrounding spaces", " secret \n", " secret "),
+			Entry("a CR on a later line", "secret\nnot this\r\n", "secret"),
+		)
+
+		DescribeTable("refuses a file that gives no passphrase",
+			func(content, want string) {
+				path := filepath.Join(GinkgoT().TempDir(), "passphrase")
+				Expect(os.WriteFile(path, []byte(content), 0o600)).To(Succeed())
+				_, err := ReadRootKeyPassphrase(context.Background(), path, KeyPassphraseConfig{})
+				Expect(err).To(MatchError(ContainSubstring(want)))
+			},
+			Entry("empty", "", "is empty"),
+			Entry("an empty first line", "\nsecret\n", "is empty"),
+			Entry("a file too large to be one", strings.Repeat("a", maxRootKeyPassphraseFileBytes+1), "larger than"),
+			Entry("one longer than openssl reads", strings.Repeat("a", 1024)+"\n", "longer than 1023 bytes"),
+			Entry("one with a NUL byte", "a\x00b\n", "NUL"),
+			// openssl keeps the CR that the CA key passphrase rule drops.
+			Entry("a line ending in CRLF", "secret\r\n", "carriage return"),
+			Entry("a line ending in CR alone", "secret\r", "carriage return"),
+			Entry("a CR within the line", "sec\rret\n", "carriage return"),
+		)
+
+		It("refuses a missing file", func() {
+			_, err := ReadRootKeyPassphrase(context.Background(), filepath.Join(GinkgoT().TempDir(), "missing"), KeyPassphraseConfig{})
+			Expect(err).To(MatchError(os.ErrNotExist))
+		})
+
+		DescribeTable("compares it with the CA key passphrase where one can be resolved",
+			func(caContent string, refused bool) {
+				dir := GinkgoT().TempDir()
+				path, caPath := filepath.Join(dir, "offline"), filepath.Join(dir, "ca")
+				Expect(os.WriteFile(path, []byte("secret\n"), 0o600)).To(Succeed())
+				if caContent != "" {
+					Expect(os.WriteFile(caPath, []byte(caContent), 0o600)).To(Succeed())
+				}
+
+				got, err := ReadRootKeyPassphrase(context.Background(), path, KeyPassphraseConfig{PassphraseFile: caPath})
+
+				if refused {
+					Expect(err).To(MatchError(ContainSubstring("is the CA key passphrase")))
+					Expect(got).To(BeNil())
+				} else {
+					Expect(err).NotTo(HaveOccurred())
+					Expect(got).To(Equal([]byte("secret")))
+				}
+			},
+			Entry("the same", "secret", true),
+			Entry("the same, in a CRLF file", "secret\r\n", true),
+			Entry("another", "Secret", false),
+			Entry("one it is a prefix of", "secret2", false),
+			Entry("a file that cannot be read", "", false),
+		)
+	})
+
 	// PassphraseNeeded is what lets the server raise a missing-passphrase
 	// refusal before it forks, so it has to answer the question CA.Init will
 	// actually ask. The two conditions are independent and disagree in both
@@ -456,6 +524,15 @@ var _ = Describe("Key encryption", func() {
 			Expect(PassphraseNeeded(true, plaintextPEM())).To(BeFalse())
 		})
 
+		DescribeTable("needs none for an encrypted stored key that no passphrase opens",
+			func(envelope []byte) {
+				stored := pem.EncodeToMemory(&pem.Block{Type: EncryptedPEMType, Bytes: envelope})
+				Expect(PassphraseNeeded(true, stored)).To(BeFalse())
+			},
+			Entry("encrypted by another tool", append([]byte{0x30}, make([]byte, 128)...)),
+			Entry("truncated", append([]byte{keyEncVersion}, make([]byte, 20)...)),
+		)
+
 		DescribeTable("falls back to the setting when there is no stored key",
 			func(encrypt bool, stored []byte, expected bool) {
 				Expect(PassphraseNeeded(encrypt, stored)).To(Equal(expected))
@@ -499,12 +576,40 @@ var _ = Describe("Key encryption", func() {
 				Expect(CheckKeyPassphrase(KeyPassphraseConfig{PassphraseFile: ppFile},
 					tmpDir, false, encryptedPEM())).To(Succeed())
 			})
+
+			// Init would refuse these whatever the passphrase, so a source
+			// being configured must not let them past.
+			DescribeTable("refuses a stored key no passphrase opens, asking for none",
+				func(envelope []byte, source bool, cause, remedy string) {
+					var cfg KeyPassphraseConfig
+					if source {
+						cfg.PassphraseFile = filepath.Join(tmpDir, "pp")
+						Expect(os.WriteFile(cfg.PassphraseFile, []byte("pp\n"), 0600)).To(Succeed())
+					}
+					stored := pem.EncodeToMemory(&pem.Block{Type: EncryptedPEMType, Bytes: envelope})
+
+					err := CheckKeyPassphrase(cfg, tmpDir, false, stored)
+
+					Expect(err).To(MatchError(And(ContainSubstring(cause), ContainSubstring(remedy),
+						Not(ContainSubstring("passphrase")))))
+				},
+				Entry("encrypted by another tool, with a source", append([]byte{0x30}, make([]byte, 128)...), true,
+					"not in vx-cadno's own encrypted form", `"Encrypting a key that already exists" in docs/ca-key-security.md`),
+				Entry("encrypted by another tool, with no source", append([]byte{0x30}, make([]byte, 128)...), false,
+					"not in vx-cadno's own encrypted form", `"Encrypting a key that already exists" in docs/ca-key-security.md`),
+				Entry("an unknown version", append([]byte{0x02}, make([]byte, 128)...), false,
+					"unsupported encrypted key version 2", `"Encrypting a key that already exists" in docs/ca-key-security.md`),
+				Entry("truncated, with a source", append([]byte{keyEncVersion}, make([]byte, 20)...), true,
+					"encrypted key envelope too short", "docs/backup-and-restore.md"),
+				Entry("truncated, with no source", append([]byte{keyEncVersion}, make([]byte, 20)...), false,
+					"encrypted key envelope too short", "docs/backup-and-restore.md"),
+			)
 		})
 	})
 
 	Describe("isEncryptedPEM", func() {
 		It("returns true for encrypted PEM type", func() {
-			Expect(isEncryptedPEM(&pem.Block{Type: encryptedPEMType})).To(BeTrue())
+			Expect(isEncryptedPEM(&pem.Block{Type: EncryptedPEMType})).To(BeTrue())
 		})
 		It("returns false for standard PEM types", func() {
 			Expect(isEncryptedPEM(&pem.Block{Type: "RSA PRIVATE KEY"})).To(BeFalse())
@@ -596,7 +701,7 @@ var _ = Describe("CA encrypted key integration", func() {
 		Expect(err).NotTo(HaveOccurred())
 		block, _ := pem.Decode(keyPEM)
 		Expect(block).NotTo(BeNil())
-		Expect(block.Type).To(Equal(encryptedPEMType))
+		Expect(block.Type).To(Equal(EncryptedPEMType))
 
 		// And nothing was written beside the key, which is the point of the
 		// change: the passphrase lives where the operator put it.
@@ -638,7 +743,7 @@ var _ = Describe("CA encrypted key integration", func() {
 		Expect(err).NotTo(HaveOccurred())
 		block, _ := pem.Decode(keyPEM)
 		Expect(block).NotTo(BeNil())
-		Expect(block.Type).NotTo(Equal(encryptedPEMType))
+		Expect(block.Type).NotTo(Equal(EncryptedPEMType))
 
 		// Reload: should work without encryption config.
 		store2 := storage.New(tmpDir)

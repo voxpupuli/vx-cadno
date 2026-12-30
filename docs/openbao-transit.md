@@ -199,6 +199,11 @@ vx-cadno only ever asks for SHA-256, SHA-384 or SHA-512; see
 
 ### Let vx-cadno create the key
 
+With a key provider, a first start creates a single self-signed CA certificate,
+without the [root certificate](ca-key-security.md#the-root-certificate-and-its-key)
+it would otherwise create above it. For a root above it, use an [external
+root](openbao-transit/external-root.md#running-under-an-external-root-ca).
+
 For a self-signed CA certificate, allow vx-cadno to create its key on the first
 start, and take the permission away afterwards. OpenBao treats creating a
 Transit key as an `update`; a policy that grants `create` instead is refused
