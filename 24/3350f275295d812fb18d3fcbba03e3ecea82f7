@@ -1,0 +1,21 @@
+docs/operator-cli.md
+  s_1a648a7d27e875::t_e9a2cdfba35503 1010-1013
+docs/ca-key-security.md
+  s_1a648a7d27e875::t_e9a2cdfba35503 1112-1114,1125-1133,1145-1154,1157-1170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "243350f275295d812fb18d3fcbba03e3ecea82f7",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
