@@ -1,0 +1,138 @@
+internal/metrics/collector_test.go
+  s_f427b3d3350074::t_028df00767b70a 36,205-207,649-652,658-668,701,878,929
+mixin/config.libsonnet
+  s_f427b3d3350074::t_028df00767b70a 67-70
+docs/installing.md
+  s_f427b3d3350074::t_028df00767b70a 20-22
+internal/audit/audit.go
+  s_f427b3d3350074::t_028df00767b70a 59-64
+internal/ca/crlchainfile.go
+  s_f427b3d3350074::t_028df00767b70a 675
+internal/testutil/singletier.go
+  s_f427b3d3350074::t_028df00767b70a 1-90
+docs/api.md
+  s_f427b3d3350074::t_028df00767b70a 567
+cmd/vx-cadno/launcher_test.go
+  s_f427b3d3350074::t_028df00767b70a 100
+internal/ca/ca.go
+  s_f427b3d3350074::t_028df00767b70a 103-109,225-235,329-336,437,439-446,663-671
+cmd/vx-cadno/root_crl_refresh_test.go
+  s_f427b3d3350074::t_028df00767b70a 1-406
+internal/signer/reissue_test.go
+  s_f427b3d3350074::t_028df00767b70a 1-366
+internal/ca/bootstrap_twotier_test.go
+  s_f427b3d3350074::t_028df00767b70a 1-885
+internal/ca/crlchainfile_test.go
+  s_f427b3d3350074::t_028df00767b70a 43,152,728,841,1168
+internal/ca/rootcrl_test.go
+  s_f427b3d3350074::t_028df00767b70a 1-776
+cmd/vx-cadno/fileexport_test.go
+  s_f427b3d3350074::t_028df00767b70a 90-96
+docs/development/locking.md
+  s_f427b3d3350074::t_028df00767b70a 28-29,33,146-151,286,466-473
+docs/openbao-transit.md
+  s_f427b3d3350074::t_028df00767b70a 202-206
+docs/migrating-from-puppet-server.md
+  s_f427b3d3350074::t_028df00767b70a 164-183,251-256
+internal/ca/crlchainfetch_test.go
+  s_f427b3d3350074::t_028df00767b70a 41,76,1067
+cmd/vx-cadno/main.go
+  s_f427b3d3350074::t_028df00767b70a 115-117,1632-1634,2272,2279,2282-2285,2291-2295,2309-2311,2335-2337,2340,2343,2346,2383,2386-2387,2397-2399,2404,2409,2411
+README.md
+  s_f427b3d3350074::t_028df00767b70a 119,149
+docs/development/locking/tiers.md
+  s_f427b3d3350074::t_028df00767b70a 287,289-299,315
+mixin/README.md
+  s_f427b3d3350074::t_028df00767b70a 30-35
+cmd/vx-cadno/crl_chain_serve_test.go
+  s_f427b3d3350074::t_028df00767b70a 35,49
+cmd/vx-cadno/background_jobs.go
+  s_f427b3d3350074::t_028df00767b70a 54,102-106
+internal/ca/plaintextkeywarning_test.go
+  s_f427b3d3350074::t_028df00767b70a 234-348
+docs/configuration.md
+  s_f427b3d3350074::t_028df00767b70a 14-15,33-35,290-291,975-980,2524,3878,3995
+cmd/vx-cadno/generate_test.go
+  s_f427b3d3350074::t_028df00767b70a 840-860
+docs/migrating-from-puppet-server/refreshing-crls.md
+  s_f427b3d3350074::t_028df00767b70a 16-18
+mixin/alerts.libsonnet
+  s_f427b3d3350074::t_028df00767b70a 598,628
+internal/ca/crl.go
+  s_f427b3d3350074::t_028df00767b70a 244-253
+internal/ca/crlchain.go
+  s_f427b3d3350074::t_028df00767b70a 209-217
+internal/ca/initreentrancy_test.go
+  s_f427b3d3350074::t_028df00767b70a 28,156-158,160,271-274
+internal/ca/lockorder_test.go
+  s_f427b3d3350074::t_028df00767b70a 251-253
+docs/metrics.md
+  s_f427b3d3350074::t_028df00767b70a 286,295-296,299,303-305,446-449,486-492
+docs/migrating-from-puppet-server/differences.md
+  s_f427b3d3350074::t_028df00767b70a 12,24-27
+internal/signer/metrics_test.go
+  s_f427b3d3350074::t_028df00767b70a 325-326
+internal/ca/crlchain_test.go
+  s_f427b3d3350074::t_028df00767b70a 131,336,382,494
+internal/ca/rootcrl.go
+  s_f427b3d3350074::t_028df00767b70a 1-387
+cmd/vx-cadno/signerinit_test.go
+  s_f427b3d3350074::t_028df00767b70a 102,121,136,153,185,207,226
+mixin/tests.yaml
+  s_f427b3d3350074::t_028df00767b70a 1759
+internal/ca/cabundle_test.go
+  s_f427b3d3350074::t_028df00767b70a 29,293-295,344-371,391
+internal/signer/signer.go
+  s_f427b3d3350074::t_028df00767b70a 33,43,54,79-99,115-124,128-130,213-251,271,279,297,381,524-526,539-544,550,597-604,606-607,617-653
+AGENTS.md
+  s_f427b3d3350074::t_028df00767b70a 298
+internal/ca/crlyield_internal_test.go
+  s_f427b3d3350074::t_028df00767b70a 1689
+cmd/vx-cadno/generate.go
+  s_f427b3d3350074::t_028df00767b70a 234,694,698-701
+internal/ca/init.go
+  s_f427b3d3350074::t_028df00767b70a 26,28,35-37,43-46,60,177-180,196,211-218,241-244,249-250,268-272,282-285,358-360,362-370,382-394,420-445,516-563,576,580,619-634,678-698,718-724,737-740,742,745-785,789-793,799-800,805-808,822-830,835-865
+internal/ca/rootca.go
+  s_f427b3d3350074::t_028df00767b70a 1-300
+cmd/vx-cadno/root_crl_refresh.go
+  s_f427b3d3350074::t_028df00767b70a 1-106
+internal/ca/rootca_test.go
+  s_f427b3d3350074::t_028df00767b70a 1-405
+docs/upgrading.md
+  s_f427b3d3350074::t_028df00767b70a 27-65
+internal/ca/ca_test.go
+  s_f427b3d3350074::t_028df00767b70a 2182-2188,2191,2193,2196-2202,2204-2205,2207-2213,2215-2217,2219-2223,2225-2237,2239-2247
+docs/development/storage-internals.md
+  s_f427b3d3350074::t_028df00767b70a 19,46,64-65,69-70,88,188
+cmd/vx-cadno/crl_chain_fetch_test.go
+  s_f427b3d3350074::t_028df00767b70a 39,59
+cmd/vx-cadno/background_jobs_test.go
+  s_f427b3d3350074::t_028df00767b70a 42,44,46
+cmd/vx-cadno/runtime.go
+  s_f427b3d3350074::t_028df00767b70a 405,407-408,414-415
+cmd/vx-cadno-ctl/migratekey_test.go
+  s_f427b3d3350074::t_028df00767b70a 180-235,351-469
+internal/ca/crlyield.go
+  s_f427b3d3350074::t_028df00767b70a 30-33,39-43,50
+docs/ca-key-security.md
+  s_f427b3d3350074::t_6f3c2eeba3498b 1122
+  s_f427b3d3350074::t_028df00767b70a 9,86-100,259-266,284-768
+docs/development/design-notes.md
+  s_f427b3d3350074::t_028df00767b70a 142-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5faab3f4f930c56bf187cc50ecaaf6f4f0a9a9ed",
+  "prompts": {},
+  "sessions": {
+    "s_f427b3d3350074": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7587f6b1-ab2d-4976-a275-4cbee548a59b",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
