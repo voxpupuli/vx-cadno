@@ -1,0 +1,24 @@
+internal/ca/keyenc.go
+  s_1a648a7d27e875::t_ea2ecc1fe70405 146-148,150,153-161,248-252
+internal/ca/bootstrap_twotier_test.go
+  s_1a648a7d27e875::t_4346fff5fbcf32 965-969,973-974,978-999
+  s_1a648a7d27e875::t_541ac7c12ca995 1000
+cmd/vx-cadno/exportrootkey_test.go
+  s_1a648a7d27e875::t_4346fff5fbcf32 665-667,706-710
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4750bf47d602ea9ce01d8f9d5e0381c5fee0325b",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
