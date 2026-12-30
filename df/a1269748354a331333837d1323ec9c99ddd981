@@ -1,0 +1,29 @@
+docs/ca-key-security.md
+  s_1a648a7d27e875::t_064d2adf8602e5 1097-1099
+cmd/vx-cadno/keypassphrase_test.go
+  s_1a648a7d27e875::t_95b8ce2f1fc6c4 204-232
+cmd/vx-cadno/runtime.go
+  s_1a648a7d27e875::t_c1f7f0698bfa58 341-344
+  s_1a648a7d27e875::t_064d2adf8602e5 336-337
+  s_1a648a7d27e875::t_37d5436f49b3b1 345-346
+internal/ca/keyenc.go
+  s_1a648a7d27e875::t_064d2adf8602e5 369-371,381,395-398,403-412
+internal/ca/keyenc_test.go
+  s_1a648a7d27e875::t_95b8ce2f1fc6c4 527-535,579-606
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dfa1269748354a331333837d1323ec9c99ddd981",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
