@@ -1,0 +1,23 @@
+internal/pkcs8enc/pkcs8enc_test.go
+  s_1a648a7d27e875::t_a2b1f4da7ca9d7 181-182
+  s_1a648a7d27e875::t_25406a34ec7c7f 183-190,194-196,198-199
+  s_1a648a7d27e875::t_7f4ceaf506d0d0 191-193,197
+cmd/vx-cadno-ctl/setup_test.go
+  s_1a648a7d27e875::t_25406a34ec7c7f 429-445
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4be8873d2ace2c6d21d73f456d3374fc9bd461c7",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
