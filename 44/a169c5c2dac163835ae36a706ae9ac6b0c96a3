@@ -1,0 +1,22 @@
+docs/backup-and-restore.md
+  s_1a648a7d27e875::t_0a38b911b30c6e 684
+docs/ca-key-security.md
+  s_1a648a7d27e875::t_0a38b911b30c6e 1098-1102,1105-1148,1151-1163
+  s_1a648a7d27e875::t_d6945786850f2c 1103-1104,1149-1150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44a169c5c2dac163835ae36a706ae9ac6b0c96a3",
+  "prompts": {},
+  "sessions": {
+    "s_1a648a7d27e875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16ad9407-ae99-4ce6-8cf4-698bb41eb248",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
