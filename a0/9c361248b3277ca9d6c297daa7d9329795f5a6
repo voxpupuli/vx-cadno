@@ -1,0 +1,23 @@
+internal/ca/rootcrl_test.go
+  s_f427b3d3350074::t_e92880b59ffd01 870
+internal/ca/bootstrap_twotier_test.go
+  s_f427b3d3350074::t_e92880b59ffd01 347
+internal/ca/cabundle_test.go
+  s_f427b3d3350074::t_e92880b59ffd01 347
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a09c361248b3277ca9d6c297daa7d9329795f5a6",
+  "prompts": {},
+  "sessions": {
+    "s_f427b3d3350074": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7587f6b1-ab2d-4976-a275-4cbee548a59b",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
