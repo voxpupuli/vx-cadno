@@ -1,0 +1,82 @@
+docs/storage-backends.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 265,288-290,292-294,316,339
+cmd/vx-cadno/fileexport_test.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 39
+  s_b8c3b77caed0d2::t_6eed2c4289d094 93
+internal/ca/rootcrl_test.go
+  s_b8c3b77caed0d2::t_968aed5437f4d8 223,308
+  s_b8c3b77caed0d2::t_9c8dd53bba0ac8 695-698,706
+docs/operator-cli.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 347,857-858,976-977,999
+cmd/vx-cadno/exportrootkey_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 242,246,1074-1075,1077-1079,1082,1084,1086,1090
+mixin/README.md
+  s_b8c3b77caed0d2::t_14fb1b763bc3c3 115-124,340-341
+docs/migrating-from-puppet-server.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 164-167,237-240
+docs/ca-key-security.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 316-319,341-364,998-999
+internal/ca/bootstrap_twotier_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 589-594,596-599,601,603-607,609-613,615-616,618-620
+internal/ca/crl.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 339-341
+internal/storage/filesystem.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 58-59
+internal/ca/rootcrl.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 75-79,87
+internal/storage/overlay.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 198
+internal/storage/spec.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 345
+mixin/alerts.libsonnet
+  s_b8c3b77caed0d2::t_14fb1b763bc3c3 617-618,628
+mixin/tests.yaml
+  s_b8c3b77caed0d2::t_14fb1b763bc3c3 1724-1732,1741,1759,1767-1772,1779,1781,1783,1786
+docs/storage-backends/ca-files.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 48,50-51,107,121-122
+cmd/vx-cadno-ctl/setup_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 360,393,521,695,704
+internal/storage/rootkey_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 84,91,103,120,138,140,147,149,167,170-175,177-181,184-189,194-208,210-214,216-218,222-228,231-232,234,237-241,243-250,252,254-257,269,288,296,304,354,360-361
+  s_b8c3b77caed0d2::t_9c8dd53bba0ac8 23
+docs/development/storage-internals.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 19,46,65,69-73
+docs/backup-and-restore.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 49,78-80,130,135,137,398,408,463,469
+docs/metrics.md
+  s_b8c3b77caed0d2::t_14fb1b763bc3c3 304-307,325,1243,1250-1251,1266-1267,1274-1276,1279-1294
+cmd/vx-cadno/generate_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 849
+cmd/vx-cadno-ctl/migratekey_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 180-194
+internal/ca/ca.go
+  s_b8c3b77caed0d2::t_14fb1b763bc3c3 450-453
+cmd/vx-cadno/reserved_paths_test.go
+  s_b8c3b77caed0d2::t_6eed2c4289d094 591,610,615
+mixin/config.libsonnet
+  s_b8c3b77caed0d2::t_14fb1b763bc3c3 233-257,267-269,285-286
+docs/migrating-from-puppet-server/differences.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 12
+internal/storage/backend.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 86-91
+internal/storage/storage.go
+  s_b8c3b77caed0d2::t_95c027ecbc5267 1600
+docs/configuration.md
+  s_b8c3b77caed0d2::t_968aed5437f4d8 1044,2525
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3cdb667afed9925d5b0f9dffc6b6960356518cd9",
+  "prompts": {},
+  "sessions": {
+    "s_b8c3b77caed0d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b4d97a6-438d-499e-8361-9a5b8964e811",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
