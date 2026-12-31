@@ -1,0 +1,44 @@
+cmd/vx-cadno-ctl/migratekey_test.go
+  s_1c670d80d389c9::t_1f77b6004ce04b 194
+docs/backup-and-restore.md
+  s_1c670d80d389c9::t_1f71e3127be5a7 78-83
+internal/ca/rootcrl_test.go
+  s_1c670d80d389c9::t_990f685e4342cb 696-701,704,706,709-713,718,721,724,727-759
+  s_1c670d80d389c9::t_1f77b6004ce04b 482,484
+  s_1c670d80d389c9::t_c21d4d5f5101b2 760
+docs/api.md
+  s_1c670d80d389c9::t_1f77b6004ce04b 72,113-114
+internal/ca/crl.go
+  s_1c670d80d389c9::t_1f71e3127be5a7 340-341
+internal/ca/ca.go
+  s_1c670d80d389c9::t_1f71e3127be5a7 450-452
+mixin/config.libsonnet
+  s_1c670d80d389c9::t_1f71e3127be5a7 257-259
+internal/ca/rootcrl.go
+  s_1c670d80d389c9::t_1f71e3127be5a7 76-80,88-94,97
+docs/development/inventory-store/integrity.md
+  s_1c670d80d389c9::t_1f77b6004ce04b 101
+docs/metrics.md
+  s_1c670d80d389c9::t_1f77b6004ce04b 304
+  s_1c670d80d389c9::t_f84fc973df8ba0 305-309
+  s_1c670d80d389c9::t_1f71e3127be5a7 1252-1255
+docs/ca-key-security.md
+  s_1c670d80d389c9::t_159f2ab1581f69 357-359
+  s_1c670d80d389c9::t_1f71e3127be5a7 348-356,360-363,371-374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e63ecd6d86efc23265a0786108129b065bbd1eaf",
+  "prompts": {},
+  "sessions": {
+    "s_1c670d80d389c9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "669cb877-fd4e-47ac-a05c-cafc57fc691a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
