@@ -262,7 +262,7 @@ Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tr
 ├── ca_crt.pem              CA certificate
 ├── ca_key.pem              CA private key (see note)          0600
 ├── ca_pub.pem              CA public key
-├── root_key.pem            Root private key (see note)        0600
+├── vx-cadno-root-key.pem   Root private key (see note)        0600
 ├── ca_crl.pem              Certificate Revocation List (see note)
 ├── inventory.txt           Issued certificate log, in
 │                           OpenVox Server's format            0600
@@ -285,12 +285,13 @@ Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tr
 > **`ca_key.pem` is where OpenVox Server keeps its CA key**, so a cadir either
 > implementation has used has the key where the other looks.
 >
-> **`root_key.pem` is the private key of a root certificate** above the CA
-> certificate, and is absent where no root key is stored. It is where OpenVox
-> Server keeps its root key, so vx-cadno treats one in a cadir from there as its
-> own: it is checked at startup like `ca_key.pem`, and `vx-cadno-ctl migrate`
-> copies it. The other backends hold it as the `root_key` blob, and with
+> **`vx-cadno-root-key.pem` is the private key of a root certificate** above the
+> CA certificate, and is absent where no root key is stored. The other backends
+> hold it as the `root_key` blob, and with
 > [`ca_key_file`](storage-backends/ca-files.md) set it is a file beside that one.
+> It is not OpenVox Server's `root_key.pem`: vx-cadno leaves one in a cadir from
+> there alone unless you [give it this
+> name](ca-key-security.md#using-a-root-key-from-openvox-server).
 >
 > **`superseded.json` is absent until the first supersession.** It appears only
 > where
@@ -312,7 +313,7 @@ Puppet Server CA, so you can swap in `vx-cadno` without reorganising your SSL tr
 
 (`.inventory.hmac` and `private/.inventory_hmac_key` are integrity data; leave
 them in place.) File permissions are fixed: `0600` for `ca_key.pem`,
-`root_key.pem`, `inventory.txt`, the integrity files and `superseded.json`, and
+`vx-cadno-root-key.pem`, `inventory.txt`, the integrity files and `superseded.json`, and
 for anything under `private/`; `0660` for the lock files under `locks/`, and `0770` for
 `locks/` itself; `0644` for certificates, CSRs, `ca_crt.pem`, `ca_pub.pem`,
 `ca_crl.pem` and `serial`.
@@ -335,7 +336,7 @@ does not rewrite is left as you have it. A file it rewrites is replaced by a new
 one, with the mode listed above and owned by the user running `vx-cadno`. It
 does check its key material at startup:
 
-- `ca_key.pem` and `root_key.pem`;
+- `ca_key.pem` and `vx-cadno-root-key.pem`;
 - every file under `private/`, both the per-subject `*_key.pem` keys and the
   inventory-integrity key, because that directory holds secrets by construction;
 - a `ca_key_passphrase_file` you point it at.

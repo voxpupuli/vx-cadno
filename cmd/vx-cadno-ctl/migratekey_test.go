@@ -177,60 +177,21 @@ var _ = Describe("migrate command CA key encryption", func() {
 		Expect(err).To(MatchError(ContainSubstring(planted)))
 	})
 
-	// Where ca_key_file is in the private key directory, private/root_key.pem
-	// is the key generated for certname "root", not a root key.
-	Describe("with ca_key_file in a private key directory", func() {
-		certnameKey := []byte("certname-root-key")
+	// OpenVox Server leaves its root key there, unencrypted or not, and earlier
+	// releases neither read nor copied it.
+	It("leaves alone a root_key.pem in the source cadir that it could not read", func() {
+		seedSource(false)
+		fsConfig(srcCfg, srcDir)
+		fsConfig(dstCfg, dstDir)
+		left := filepath.Join(srcDir, "root_key.pem")
+		writeFile(left, "not a key")
 
-		// privateLayout configures the store in cadir that way.
-		privateLayout := func(cfg, cadir, backendDir string) {
-			writeFile(cfg, "storage_backend: filesystem\ncadir: "+backendDir+
-				"\nca_key_file: "+filepath.Join(cadir, "private", "ca_key.pem")+"\n")
-		}
+		_, err := migrate()
 
-		newSource := func(store *storage.StorageService) {
-			GinkgoHelper()
-			source := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
-			source.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
-			Expect(source.Init(ctx)).To(Succeed())
-		}
-
-		It("refuses such a destination for a real root key, writing nothing", func() {
-			newSource(storage.New(srcDir))
-			fsConfig(srcCfg, srcDir)
-			Expect(os.Mkdir(dstDir, 0o750)).To(Succeed())
-			link := filepath.Join(dir, "dst-link")
-			Expect(os.Symlink(dstDir, link)).To(Succeed())
-			privateLayout(dstCfg, dstDir, link)
-
-			_, err := migrate()
-
-			Expect(err).To(MatchError(ContainSubstring(`certname "root"`)))
-			for _, path := range []string{"ca_crt.pem", "ca_crl.pem", "private/ca_key.pem", "private/root_key.pem"} {
-				Expect(filepath.Join(dstDir, path)).NotTo(BeAnExistingFile())
-			}
-		})
-
-		It("copies no root key out of such a source, nor refuses such a destination", func() {
-			// A certificate and key with no root, as before there was one.
-			store, err := storage.NewServiceFromSpec(storage.BackendSpec{
-				LocalDir: srcDir, CAKeyFile: filepath.Join(srcDir, "private", "ca_key.pem"),
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
-			newSource(store)
-			writeFile(filepath.Join(srcDir, "private", "root_key.pem"), string(certnameKey))
-			privateLayout(srcCfg, srcDir, srcDir)
-			privateLayout(dstCfg, dstDir, dstDir)
-
-			_, err = migrate()
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(filepath.Join(dstDir, "ca_crt.pem")).To(BeARegularFile())
-			Expect(filepath.Join(dstDir, "private", "root_key.pem")).NotTo(BeAnExistingFile())
-			Expect(filepath.Join(dstDir, "root_key.pem")).NotTo(BeAnExistingFile())
-			Expect(os.ReadFile(filepath.Join(srcDir, "private", "root_key.pem"))).To(Equal(certnameKey))
-		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(filepath.Join(dstDir, "ca_crt.pem")).To(BeARegularFile())
+		Expect(filepath.Join(dstDir, "root_key.pem")).NotTo(BeAnExistingFile())
+		Expect(os.ReadFile(left)).To(Equal([]byte("not a key")))
 	})
 
 	// The two ends are told apart only by their files: the server's

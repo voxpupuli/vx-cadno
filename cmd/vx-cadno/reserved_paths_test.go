@@ -588,7 +588,7 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 		},
 		Entry("the private key", "/var/secrets/ca_key.pem", "ca_key_file"),
 		Entry("the certificate", "/var/secrets/ca_crt.pem", "ca_cert_file"),
-		Entry("the root key beside the private key", "/var/secrets/root_key.pem",
+		Entry("the root key beside the private key", "/var/secrets/"+storage.RootKeyFileName,
 			"the root key beside ca_key_file"),
 	)
 
@@ -607,12 +607,12 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 	})
 
 	// filepath.Dir("") is ".", so an unset ca_key_file must not reserve a
-	// root_key.pem in the working directory.
+	// root key path in the working directory.
 	It("reserves no root key path when ca_key_file is unset", func() {
 		reserved, err := caOwnedPaths(&serverConfig{}, "/var/lib/vx-cadno", "")
 		Expect(err).NotTo(HaveOccurred())
 		for _, r := range reserved {
-			Expect(r.Path).NotTo(HaveSuffix("root_key.pem"))
+			Expect(r.Path).NotTo(HaveSuffix(storage.RootKeyFileName))
 		}
 	})
 

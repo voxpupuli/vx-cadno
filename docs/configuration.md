@@ -1041,7 +1041,7 @@ fetch interval: every replica fetches every entry that often. A value chosen
 for re-reading a file, such as 900 seconds beside an hourly fetcher, therefore
 quadruples the fetches. It also moves `VxCadnoCRLUpdateFailing` closer: a
 failed merge counts once per round, so a storage outage reaches that alert's
-default threshold of three once it outlasts about two intervals.
+default threshold of two once it outlasts about one interval.
 
 **The mixin's fetch alerts are sized for the default interval of an hour.**
 The mixin cannot see this setting, so above an hour widen two of its knobs to
@@ -2522,7 +2522,7 @@ of:
 | Setting | What is reserved |
 | --- | --- |
 | `cadir` | the whole tree: the CA key and certificate, the CRL, and the filesystem and SQLite backends' state |
-| `ca_cert_file`, `ca_key_file` | the CA certificate and private key, wherever a local-file override puts them. With `ca_key_file`, also `root_key.pem` in the same directory, where the root key is kept |
+| `ca_cert_file`, `ca_key_file` | the CA certificate and private key, wherever a local-file override puts them. With `ca_key_file`, also `vx-cadno-root-key.pem` in the same directory, where the root key is kept |
 | `tls_cert`, `tls_key` | the pair vx-cadno presents on its own listener |
 | `serving_cert.store.files.cert`, `.key` | the pair vx-cadno issues for its own listener, when it self-provisions into files. Reserved only while `serving_cert` uses a file store. Its `ca` chain file is deliberately **not** reserved, for the same reason two managed entries may share one: every entry writes the same chain from the same source and none reads it back, so a shared chain file is the ordinary shared-host layout. Sharing it with a `managed_certs` entry's own `ca` is allowed; pointing it at that entry's `cert` or `key` is refused at startup, because the chain would overwrite the component's material on every issuance |
 | `ca_key_passphrase_file` | what unlocks the CA key |

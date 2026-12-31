@@ -618,14 +618,6 @@ func (c *CA) warnPlaintextKey() {
 }
 
 func (c *CA) bootstrapCA(ctx context.Context) (retErr error) {
-	// The CA key is written before the root key, so a place that will not take
-	// the root key is refused before either.
-	if c.RootKeyOut == "" && c.KeyProvider == nil {
-		if err := c.Storage.CheckCARootKeyWritable(); err != nil {
-			return err
-		}
-	}
-
 	hostname := c.Hostname
 	if hostname == "" {
 		hostname = "puppet"

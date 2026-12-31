@@ -1597,29 +1597,12 @@ func (s *StorageService) InventoryPath() string { return s.fsPath(KeyInventory) 
 func (s *StorageService) HMACKeyPath() string   { return s.fsPath(KeyHMACKey) }
 
 // CARootKeyLocation names where the root key is kept, for operators: its path,
-// or its blob name on a backend that keeps no file for it. It is empty where no
-// root key can be kept, because ca_key_file puts it among the generated keys
-// (OverlayBackend.rootKeyAmongGeneratedKeys).
+// or its blob name on a backend that keeps no file for it.
 func (s *StorageService) CARootKeyLocation() string {
-	if r, ok := asRootKeyPlacer(s.backend); ok {
-		if path, ok := r.rootKeyLocation(); ok {
-			return path
-		}
-	}
 	if path := s.CARootKeyPath(); path != "" {
 		return path
 	}
 	return "blob " + KeyCARootKey
-}
-
-// CheckCARootKeyWritable reports the refusal SaveCARootKey would give because
-// ca_key_file puts the root key among the generated keys, so that a caller
-// writing anything else first can refuse before that write.
-func (s *StorageService) CheckCARootKeyWritable() error {
-	if r, ok := asRootKeyPlacer(s.backend); ok {
-		return r.checkRootKeyWritable()
-	}
-	return nil
 }
 
 // CSRDir returns the directory where pending CSRs are stored (filesystem backend only).

@@ -1721,11 +1721,15 @@ tests:
 
   # VxCadnoCRLUpdateFailing on a CA that revokes nothing and whose CRL
   # storage stays broken. Amendments have no cycle of their own, but the CRL
-  # refresh job and the root CRL refresh beside it both read the stored CRL on
-  # every pass (hourly by default) and each counts the failure, so this series
-  # steps by two an hour: at 10m, 70m and 130m. The second pass crosses the
-  # threshold (3 in 4h) and the dwell (15m) runs out at 85m, so quiet at 80m
-  # and firing at 90m, and still firing at 135m.
+  # refresh job reads the stored CRL on every pass (hourly by default) and
+  # counts the failure, so this series steps once an hour: at 10m, 70m and
+  # 130m. The second step crosses the threshold (2 in 3h) and the dwell (15m)
+  # runs out at 85m, so quiet at 80m and firing at 90m.
+  #
+  # Firing at 135m is what pins the window at three intervals rather than two.
+  # A 2h window loses the 10m step just before the 130m one lands, the rule
+  # resolves for a pass, and its 15m dwell starts again from zero: the flap
+  # crlChainWindow's comment describes.
   #
   # The description is pinned too: it quotes CA log lines, and a renamed log
   # line would leave the runbook pointing at a string the code no longer emits,
@@ -1734,7 +1738,7 @@ tests:
     name: CRL update failing on every refresh pass warns by the second pass
     input_series:
       - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
-        values: "0x9 2x59 4x59 6x59"
+        values: "0x9 1x59 2x59 3x59"
       - series: 'vx_cadno_supersede_failures_total{job="vx-cadno",instance="ca-1:9140"}'
         values: "0+0x190"
       - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
@@ -1752,7 +1756,7 @@ tests:
               instance: ca-1:9140
             exp_annotations:
               summary: "vx-cadno is failing to update its CRL."
-              description: "vx-cadno on ca-1:9140 could not amend its CRL 3 or more times in 4h (vx_cadno_crl_update_failures_total); a backend restart that fails one pass each of the CRL refresh and the job beside it (the root CRL refresh, or the crl_chain one) does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the vx-cadno logs to tell the causes apart: \"Renew:\"/\"AutoRenew:\"/\"ReconcileManaged: failed to retire replaced certificate\" warnings are a real failure to maintain the CRL, a \"Clean failed\" or \"Bulk clean failed\" warning saying that the certificate or the pending CSR has been kept is a revocation that did not happen, and on filesystem or SQLite a \"Revoke failed\" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use vx_cadno_supersede_pending for those. A log line containing \"behind a priority caller\" from the CRL refresh, the root CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, \"Could not merge fetched upstream CRLs into the published chain\" or \"Could not refresh the upstream CRL chain\" is that job's pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage."
+              description: "vx-cadno on ca-1:9140 could not amend its CRL 2 or more times in 3h (vx_cadno_crl_update_failures_total); a single failure during a backend restart does not fire this. Revocations may not have taken effect and superseded certificates may still be valid. Check the vx-cadno logs to tell the causes apart: \"Renew:\"/\"AutoRenew:\"/\"ReconcileManaged: failed to retire replaced certificate\" warnings are a real failure to maintain the CRL, a \"Clean failed\" or \"Bulk clean failed\" warning saying that the certificate or the pending CSR has been kept is a revocation that did not happen, and on filesystem or SQLite a \"Revoke failed\" warning on a request that took over a minute is instead a revocation that merely queued too long for its subject lock. The superseded-certificate sweep re-signs once per step of up to 100 due entries rather than once per entry, and stops at the first step it cannot write, so a failing sweep moves this counter once however many certificates were due: read a rising value as a count of failed CRL amendments, not of certificates left unrevoked, and use vx_cadno_supersede_pending for those. A log line containing \"behind a priority caller\" from the CRL refresh, the root CRL refresh, the crl_chain.file refresh, the crl_chain.urls merge or the expired-certificate cleanup is a background job that stood aside for foreground CRL work for its whole 15s budget, and is not a storage fault unless that foreground work is itself failing (look for \"Revoke failed\" warnings at the same time). With several replicas sweeping a large backlog at once, a step can also run out of its wait behind other replicas' steps; that warning names the lock it was acquiring rather than a priority caller, and is contention, not a fault, while other replicas log cleanup or sweep progress. With crl_chain.urls or crl_chain.file set, \"Could not merge fetched upstream CRLs into the published chain\" or \"Could not refresh the upstream CRL chain\" is that job's pass failing, once per crl_chain.refresh_interval_sec. Then check CRL storage."
       - eval_time: 135m
         alertname: VxCadnoCRLUpdateFailing
         exp_alerts: *crlUpdateFiring
@@ -1760,53 +1764,26 @@ tests:
         alertname: VxCadnoSupersedeFailing
         exp_alerts: []
 
-  # A CRL lock that cannot be taken. Only the CRL refresh takes it on every
-  # pass, so this series steps once an hour, at 10m, 70m, 130m and 190m. The
-  # third step crosses the threshold and the dwell runs out at 145m, so quiet at
-  # 140m and firing at 150m.
-  #
-  # Firing at 195m is what pins the window at four intervals rather than three.
-  # A 3h window loses the 10m step just before the 190m one lands, the rule
-  # resolves for a pass, and its 15m dwell starts again from zero: the flap
-  # crlChainWindow's comment describes.
-  - interval: 1m
-    name: CRL update failing once per refresh pass warns by the third pass
-    input_series:
-      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
-        values: "0x9 1x59 2x59 3x59 4x59"
-      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
-        values: "1+0x250"
-    alert_rule_test:
-      - eval_time: 140m
-        alertname: VxCadnoCRLUpdateFailing
-        exp_alerts: []
-      - eval_time: 150m
-        alertname: VxCadnoCRLUpdateFailing
-        exp_alerts: *crlUpdateFiring
-      - eval_time: 195m
-        alertname: VxCadnoCRLUpdateFailing
-        exp_alerts: *crlUpdateFiring
-
-  # Three failures, at 10m, 70m and 130m, and then recovery. The threshold is
-  # crossed at 130m and the warning fires at 145m. It clears once the window
-  # has rolled past the 10m step: the last sample before it is at 9m, so a 4h
-  # window holds all three steps until 249m. Firing at 180m and quiet at 255m
-  # pins crlUpdateWindow from above by behaviour, as the CRL sync and OCSP cases
-  # do for theirs: a window of 5h or more would still be firing at 255m, and
+  # Two failed refresh passes, at 10m and 70m, and then recovery. The threshold
+  # is crossed at 70m and the warning fires at 85m. It clears once the window
+  # has rolled past the 10m step: the last sample before it is at 9m, so a 3h
+  # window holds both steps until 189m. Firing at 120m and quiet at 195m pins
+  # crlUpdateWindow from above by behaviour, as the CRL sync and OCSP cases do
+  # for theirs: a window of 4h or more would still be firing at 195m, and
   # without this case only the description text, which interpolates the knob,
   # would notice.
   - interval: 1m
     name: CRL update warning clears once the window passes the failures
     input_series:
       - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
-        values: "0x9 1x59 2x59 3+0x200"
+        values: "0x9 1x59 2+0x200"
       - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
-        values: "1+0x330"
+        values: "1+0x270"
     alert_rule_test:
-      - eval_time: 180m
+      - eval_time: 120m
         alertname: VxCadnoCRLUpdateFailing
         exp_alerts: *crlUpdateFiring
-      - eval_time: 255m
+      - eval_time: 195m
         alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
 
@@ -1825,28 +1802,6 @@ tests:
         alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
       - eval_time: 150m
-        alertname: VxCadnoCRLUpdateFailing
-        exp_alerts: []
-
-  # The same restart catching the CRL refresh and the root CRL refresh, which
-  # tick together: one pass counts two. This is the default pairing, and with
-  # crl_chain set that job makes the pair instead, so a threshold of two would
-  # warn for a restart that repaired itself.
-  - interval: 1m
-    name: a backend restart that fails both CRL refresh jobs once does not warn
-    input_series:
-      - series: 'vx_cadno_crl_update_failures_total{job="vx-cadno",instance="ca-1:9140"}'
-        values: "0x9 2+0x240"
-      - series: 'vx_cadno_collector_scrape_success{job="vx-cadno",instance="ca-1:9140"}'
-        values: "1+0x250"
-    alert_rule_test:
-      - eval_time: 30m
-        alertname: VxCadnoCRLUpdateFailing
-        exp_alerts: []
-      - eval_time: 150m
-        alertname: VxCadnoCRLUpdateFailing
-        exp_alerts: []
-      - eval_time: 245m
         alertname: VxCadnoCRLUpdateFailing
         exp_alerts: []
 

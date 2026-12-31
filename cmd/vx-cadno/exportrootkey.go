@@ -209,11 +209,6 @@ On the filesystem and sqlite backends, stop vx-cadno first.`,
 func storedRootKey(ctx context.Context, store *storage.StorageService) ([]byte, error) {
 	keyPEM, err := store.GetCARootKey(ctx)
 	if errors.Is(err, fs.ErrNotExist) {
-		if store.CARootKeyLocation() == "" {
-			return nil, errors.New("no root key is stored, so there is nothing to do: ca_key_file is in the " +
-				"private key directory, where root_key.pem is the key of certname \"root\", so no root key " +
-				"is kept there")
-		}
 		return nil, fmt.Errorf("no root key is stored at %q, so there is nothing to do", store.CARootKeyLocation())
 	}
 	if err != nil {

@@ -220,7 +220,7 @@ var _ = Describe("root CRL", func() {
 		expectStoredWarning := func() {
 			GinkgoHelper()
 			Expect(logged(stored)).To(Equal(1))
-			Expect(logs.String()).To(MatchRegexp(`level=WARN msg="The root key is stored.*export-root-key.*root_key\.pem`))
+			Expect(logs.String()).To(MatchRegexp(`level=WARN msg="The root key is stored.*export-root-key.*vx-cadno-root-key\.pem`))
 		}
 
 		It("warns once after a bootstrap, naming the key and how to take it offline", func() {
@@ -305,7 +305,7 @@ var _ = Describe("root CRL", func() {
 				expectUnused(next, reason)
 			},
 			Entry("permission denied", func() *CA {
-				return failingReads(&fs.PathError{Op: "open", Path: "root_key.pem", Err: fs.ErrPermission}, nil)
+				return failingReads(&fs.PathError{Op: "open", Path: "vx-cadno-root-key.pem", Err: fs.ErrPermission}, nil)
 			}, "permission denied"),
 			Entry("a dangling symlink", func() *CA {
 				Expect(os.Remove(store.CARootKeyPath())).To(Succeed())
@@ -692,7 +692,10 @@ var _ = Describe("root CRL", func() {
 				Entry("not a CRL", func() []byte { return []byte("junk") }, "parsing"),
 			)
 
-			DescribeTable("counts stored state it cannot read as one failure, writing nothing",
+			// The CRL refresh beside it reads the same CRL and counts it. Counting it
+			// here too would make one backend restart two failures, which is what
+			// VxCadnoCRLUpdateFailing fires on.
+			DescribeTable("reports stored state it cannot read without counting it, writing nothing",
 				func(corrupt func(), message string) {
 					corrupt()
 					before := storedBlob()
@@ -700,7 +703,7 @@ var _ = Describe("root CRL", func() {
 					Expect(err).To(MatchError(ContainSubstring(message)))
 					Expect(reissued).To(BeFalse())
 					Expect(storedBlob()).To(Equal(before))
-					Expect(c.CRLUpdateFailures()).To(Equal(uint64(1)))
+					Expect(c.CRLUpdateFailures()).To(BeZero())
 				},
 				Entry("the CA bundle", func() {
 					Expect(store.SaveCACert(ctx, []byte("junk"))).To(Succeed())

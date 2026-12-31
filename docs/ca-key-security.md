@@ -313,13 +313,10 @@ it, use an [external root](operator-cli.md#offline-subcommands-on-the-server-bin
 
 ### While the root key is stored
 
-The root key is stored beside the CA key: `root_key.pem` in the cadir, the
-`root_key` blob on the other backends, or `root_key.pem` beside `ca_key_file`.
-A first start and `vx-cadno-ctl migrate` encrypt it when the CA key is, with the
-same passphrase. A `root_key.pem` you put there yourself, such as one from
-OpenVox Server, stays as it is: `encrypt_ca_key` does not encrypt it, and a
-plaintext one is used as it is, with a `WARN` at startup while `encrypt_ca_key`
-is set.
+The root key is stored beside the CA key: `vx-cadno-root-key.pem` in the cadir,
+the `root_key` blob on the other backends, or `vx-cadno-root-key.pem` beside
+`ca_key_file`. A first start and `vx-cadno-ctl migrate` encrypt it when the CA
+key is, with the same passphrase.
 **Anyone who can read the store holds both keys**, and vx-cadno warns of that at
 every start.
 
@@ -340,6 +337,30 @@ bundle signed, as
 protection against the network-facing process reading the key from the store. Nor
 does it stop that process from submitting an older, genuine root CRL and having
 it re-issued as fresh, without the revocations made since.
+
+### Using a root key from OpenVox Server
+
+`puppetserver ca setup` leaves its root key in the CA directory as
+`root_key.pem`. vx-cadno ignores that file: it does not read it, check its
+permissions, or copy it with `vx-cadno-ctl migrate`.
+
+To have vx-cadno keep the root certificate's CRL current with that key, or to
+take the key offline with `export-root-key`, stop vx-cadno and give the key the
+name vx-cadno uses. On a package install:
+
+```bash
+sudo -u puppet bash -c 'umask 077; cd /etc/puppetlabs/puppet/ssl/ca &&
+  cp -n root_key.pem vx-cadno-root-key.pem'
+```
+
+With `ca_key_file` set, put the copy in that file's directory instead. Then start
+vx-cadno, and look for the warning that starts `The root key is stored:`. From
+then on the copy is [treated as any stored root
+key](#while-the-root-key-is-stored): a world-readable one refuses startup, and
+`migrate` copies it, and refuses if it cannot read it. `encrypt_ca_key` does not
+encrypt a plaintext copy, and with that setting on, vx-cadno warns of it at
+startup. OpenVox Server's own `root_key.pem` stays where it is: remove it
+yourself once the key is offline.
 
 ### Taking the root key offline
 
@@ -974,8 +995,8 @@ configuration. Where `ca_key_file` keeps the key somewhere else, `import` does
 not reach the key the server reads.
 
 **`import --encrypt-ca-key` encrypts only the CA key.** A stored [root
-key](#while-the-root-key-is-stored) stays as it is, so a plaintext
-`root_key.pem` is still in plaintext afterwards. Take it offline with
+key](#while-the-root-key-is-stored) stays as it is, so a plaintext one is still
+in plaintext afterwards. Take it offline with
 [`vx-cadno export-root-key`](operator-cli.md#export-root-key-taking-the-root-key-offline),
 or use `vx-cadno-ctl migrate` (below), which encrypts both keys.
 

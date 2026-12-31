@@ -55,7 +55,8 @@ const fsLockDir = "locks"
 //
 // KeyCAKey is ca_key.pem because that is where OpenVox Server keeps its CA key:
 // a cadir handed back to OpenVox Server has to have the key where it looks.
-// KeyCARootKey is root_key.pem for the same reason.
+// KeyCARootKey deliberately is not where it keeps its root key: see
+// RootKeyFileName.
 var fsLayout = map[string]string{
 	KeyCACert:        "ca_crt.pem",
 	KeyCAKey:         "ca_key.pem",

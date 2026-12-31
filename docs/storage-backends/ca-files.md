@@ -45,18 +45,10 @@ ca_key_file:  /etc/vx-cadno/secrets/ca_key.pem
 
 - The root key, the private key of a root certificate above the CA certificate,
   is not left in the backend when `ca_key_file` is set. It is read from and
-  written to `root_key.pem` in the same directory as `ca_key_file`, and checked
+  written to `vx-cadno-root-key.pem` in the same directory as `ca_key_file`, and checked
   at startup in the same way. There is no separate setting for its path, so a
-  `ca_key_file` named `root_key.pem` is refused: both keys would be one file.
-  So is a `ca_cert_file` at that `root_key.pem` path.
-  A `root_key.pem` left in the cadir, as in an OpenVox Server cadir, is ignored:
-  it is not used, not permission-checked and not copied by `vx-cadno-ctl
-  migrate`. Move it beside `ca_key_file`.
-- With `ca_key_file` directly in `<cadir>/private/`, a `root_key.pem` beside it
-  is the generated key of certname `root` and is never treated as a root key: it
-  is not used, exported, deleted or migrated. No root key is written there
-  either, so a first start, or a `vx-cadno-ctl migrate` of a root key into such
-  a store, is refused until `ca_key_file` has a directory of its own.
+  `ca_key_file` named `vx-cadno-root-key.pem` is refused: both keys would be one file.
+  So is a `ca_cert_file` at that `vx-cadno-root-key.pem` path.
 - On first start with no existing CA, `vx-cadno` bootstraps a new CA
   and writes the certificate and key to the configured local paths (not the
   backend).
@@ -112,9 +104,7 @@ already issued stops verifying, and every agent must be re-enrolled. There is no
 perform casually. Stop vx-cadno and back up the store first.
 
 If the store also holds a root key, remove that too: it belongs to the same
-retired hierarchy. With `ca_key_file` directly in `<cadir>/private/`, there is no
-stored root key to remove. A `root_key.pem` there is the [generated key of
-certname `root`](#behaviour): leave it alone.
+retired hierarchy.
 
 An interrupted first start can also leave a CRL, with a CA key, a root key or
 both, and no CA certificate. Remove the keys. A new first start overwrites the
@@ -128,8 +118,8 @@ logical keys `ca_key` and `root_key`:
 
 | Backend | Where the CA key is | How to remove it | Root key |
 | --- | --- | --- | --- |
-| `filesystem` (default) | `ca_key.pem` under the cadir | `rm` the file | `root_key.pem` under the cadir |
-| `ca_key_file` overlay | the configured path | `rm` the file | `root_key.pem` beside it |
+| `filesystem` (default) | `ca_key.pem` under the cadir | `rm` the file | `vx-cadno-root-key.pem` under the cadir |
+| `ca_key_file` overlay | the configured path | `rm` the file | `vx-cadno-root-key.pem` beside it |
 | `sqlite`, `postgres`, `mysql` | table `puppet_ca_blobs`, column `blob_key`, value `ca_key` | `DELETE FROM puppet_ca_blobs WHERE blob_key = 'ca_key';` | value `root_key` |
 | `etcd` | `<prefix>/ca/key` | `etcdctl del <prefix>/ca/key` | `<prefix>/ca/root_key` |
 | `redis` / `valkey` | `<prefix>:ca:key` | `redis-cli DEL <prefix>:ca:key` | `<prefix>:ca:root_key` |

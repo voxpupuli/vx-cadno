@@ -586,106 +586,38 @@ var _ = Describe("two-tier bootstrap", func() {
 		})
 	})
 
-	// private/ holds the generated key of each certname, so root_key.pem there
-	// is the key of certname "root" and no root key is written over it.
-	Context("with ca_key_file in the private key directory", func() {
-		var cadir string
-
-		// layout replaces store with one configured that way.
-		layout := func(localDir string) {
-			GinkgoHelper()
-			var err error
-			store, err = storage.NewServiceFromSpec(storage.BackendSpec{
-				LocalDir:  localDir,
-				CAKeyFile: filepath.Join(cadir, "private", "ca_key.pem"),
-			})
-			Expect(err).NotTo(HaveOccurred())
-		}
-
-		BeforeEach(func() {
-			cadir = dir
+	// A layout beta2 bootstrapped in. private/ also holds the generated key of
+	// each certname, so root_key.pem there is the key of certname "root".
+	It("bootstraps with ca_key_file in the private key directory, beside certname root's key", func() {
+		var err error
+		store, err = storage.NewServiceFromSpec(storage.BackendSpec{
+			LocalDir: dir, CAKeyFile: filepath.Join(dir, "private", "ca_key.pem"),
 		})
+		Expect(err).NotTo(HaveOccurred())
+		certnameKey := store.PrivateKeyPath("root")
+		Expect(os.MkdirAll(filepath.Dir(certnameKey), 0o750)).To(Succeed())
+		Expect(os.WriteFile(certnameKey, []byte("certname-root-key"), 0o600)).To(Succeed())
 
-		DescribeTable("refuses a first start before writing any key, certificate or CRL",
-			func(localDir func() string) {
-				layout(localDir())
+		Expect(newCA().Init(ctx)).To(Succeed())
 
-				Expect(newCA().Init(ctx)).To(MatchError(ContainSubstring(`certname "root"`)))
+		Expect(storedBundle()).To(HaveLen(2))
+		Expect(storedCRLs()).To(HaveLen(2))
+		Expect(filepath.Join(dir, "private", storage.RootKeyFileName)).To(BeARegularFile())
+		Expect(os.ReadFile(certnameKey)).To(Equal([]byte("certname-root-key")))
+	})
 
-				expectNothingBootstrapped()
-				for _, path := range []string{"ca_pub.pem", "serial", "private/ca_key.pem", "private/root_key.pem"} {
-					Expect(filepath.Join(cadir, path)).NotTo(BeAnExistingFile())
-				}
-			},
-			Entry("as configured", func() string { return cadir }),
-			Entry("with cadir a symlink", func() string {
-				link := filepath.Join(GinkgoT().TempDir(), "link")
-				Expect(os.Symlink(cadir, link)).To(Succeed())
-				return link
-			}),
-		)
+	It("ignores a root_key.pem that OpenVox Server left in the cadir", func() {
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
+		left := filepath.Join(dir, "root_key.pem")
+		Expect(os.WriteFile(left, []byte("not a key"), 0o644)).To(Succeed())
+		logs := captureLogs()
 
-		It("bootstraps with RootKeyOut, which keeps the root key out of there", func() {
-			layout(cadir)
-			c := newCA()
-			c.RootKeyOut = filepath.Join(GinkgoT().TempDir(), "root.pem")
-			c.RootKeyOutUnencrypted = true
+		c := newCA()
+		Expect(c.Init(ctx)).To(Succeed())
 
-			Expect(c.Init(ctx)).To(Succeed())
-			Expect(storedBundle()).To(HaveLen(2))
-		})
-
-		It("bootstraps with a key provider, which has no root key to keep", func() {
-			layout(cadir)
-			c := newCA()
-			c.KeyProvider = &twoTierProvider{}
-
-			Expect(c.Init(ctx)).To(Succeed())
-			Expect(storedBundle()).To(HaveLen(1))
-		})
-
-		It("starts an existing deployment as before", func() {
-			layout(cadir)
-			Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
-
-			Expect(newCA().Init(ctx)).To(Succeed())
-			Expect(storedBundle()).To(HaveLen(1))
-		})
-
-		It("logs nothing about a root key when certname \"root\" has a key there", func() {
-			layout(cadir)
-			Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
-			other, err := marshalPrivateKeyPEM(rootSpecKey(ecdsaKey))
-			Expect(err).NotTo(HaveOccurred())
-			certnameKey := filepath.Join(cadir, "private", "root_key.pem")
-			Expect(os.WriteFile(certnameKey, other, 0o600)).To(Succeed())
-			logs := captureLogs()
-			c := newCA()
-			// The key is plaintext, which for a root key would be warned about.
-			c.EncryptCAKey = true
-
-			Expect(c.Init(ctx)).To(Succeed())
-
-			Expect(logs.String()).NotTo(MatchRegexp(`(?i)root.key`))
-			Expect(os.ReadFile(certnameKey)).To(Equal(other))
-		})
-
-		It("bootstraps cleanly once ca_key_file has a directory of its own", func() {
-			layout(cadir)
-			Expect(newCA().Init(ctx)).To(MatchError(ContainSubstring(`certname "root"`)))
-
-			var err error
-			store, err = storage.NewServiceFromSpec(storage.BackendSpec{
-				LocalDir:  cadir,
-				CAKeyFile: filepath.Join(cadir, "keys", "ca_key.pem"),
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(newCA().Init(ctx)).To(Succeed())
-
-			Expect(storedBundle()).To(HaveLen(2))
-			Expect(storedCRLs()).To(HaveLen(2))
-			Expect(filepath.Join(cadir, "keys", "root_key.pem")).To(BeARegularFile())
-		})
+		Expect(c.RootCRLReissuer).To(BeNil())
+		Expect(logs.String()).NotTo(MatchRegexp(`(?i)root.key`))
+		Expect(os.ReadFile(left)).To(Equal([]byte("not a key")))
 	})
 
 	Context("seeding a missing CRL blob", func() {

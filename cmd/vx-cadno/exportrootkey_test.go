@@ -48,7 +48,6 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/pkcs8enc"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
-	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // runExportRootKey executes export-root-key with args, returning its stderr.
@@ -240,11 +239,11 @@ var _ = Describe("vx-cadno export-root-key", func() {
 		GinkgoHelper()
 		keyDir, err := filepath.EvalSymlinks(GinkgoT().TempDir())
 		Expect(err).NotTo(HaveOccurred())
-		for _, name := range []string{"ca_key.pem", "root_key.pem"} {
+		for _, name := range []string{"ca_key.pem", storage.RootKeyFileName} {
 			Expect(os.Rename(filepath.Join(caDir, name), filepath.Join(keyDir, name))).To(Succeed())
 		}
 		writeConfig("ca_key_file: " + filepath.Join(keyDir, "ca_key.pem") + "\n")
-		return filepath.Join(keyDir, "root_key.pem")
+		return filepath.Join(keyDir, storage.RootKeyFileName)
 	}
 
 	deleteKey := func(fingerprint string) (string, error) {
@@ -1072,52 +1071,23 @@ var _ = Describe("vx-cadno export-root-key", func() {
 		})
 	})
 
-	// Laid out this way, private/root_key.pem is the key generated for certname
-	// "root", which neither step may touch.
-	DescribeTable("finds no root key where ca_key_file is in the private key directory",
+	// One that OpenVox Server left is not vx-cadno's to export or delete.
+	DescribeTable("finds no root key where the only one is a root_key.pem in the cadir",
 		func(args func() []string) {
-			caDir = GinkgoT().TempDir()
-			setEnv("VX_CADNO_CADIR", caDir)
-			caKeyFile := filepath.Join(caDir, "private", "ca_key.pem")
-			writeConfig("ca_key_file: " + caKeyFile + "\n")
-			var err error
-			store, err = storage.NewServiceFromSpec(storage.BackendSpec{LocalDir: caDir, CAKeyFile: caKeyFile})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
-			Expect(ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test").Init(ctx)).To(Succeed())
-			key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-			Expect(err).NotTo(HaveOccurred())
-			der, err := x509.MarshalPKCS8PrivateKey(key)
-			Expect(err).NotTo(HaveOccurred())
-			certnameKey := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-			path := filepath.Join(caDir, "private", "root_key.pem")
-			Expect(os.WriteFile(path, certnameKey, 0o600)).To(Succeed())
-			crl, err := store.GetCRL(ctx)
+			left := filepath.Join(caDir, "root_key.pem")
+			Expect(os.Rename(store.CARootKeyPath(), left)).To(Succeed())
+			before, err := os.ReadFile(left)
 			Expect(err).NotTo(HaveOccurred())
 
-			out, err := runExportRootKey(args()...)
+			_, err = runExportRootKey(args()...)
 
-			Expect(err).To(MatchError(And(
-				ContainSubstring("no root key is stored"),
-				ContainSubstring(`ca_key_file is in the private key directory`),
-				ContainSubstring(`the key of certname "root"`),
-				Not(ContainSubstring("blob")))))
-			Expect(out).NotTo(ContainSubstring("--fingerprint "))
+			Expect(err).To(MatchError(ContainSubstring("no root key is stored")))
 			expectNotWritten()
-			Expect(os.ReadFile(path)).To(Equal(certnameKey))
-			Expect(store.GetCRL(ctx)).To(Equal(crl))
+			Expect(os.ReadFile(left)).To(Equal(before))
 		},
 		Entry("copying", func() []string { return []string{"--out", outFile, "--unencrypted"} }),
-		// The fingerprint of that file, which would match if it were read.
 		Entry("deleting", func() []string {
-			data, err := os.ReadFile(filepath.Join(caDir, "private", "root_key.pem"))
-			Expect(err).NotTo(HaveOccurred())
-			block, _ := pem.Decode(data)
-			key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-			Expect(err).NotTo(HaveOccurred())
-			signer, ok := key.(crypto.Signer)
-			Expect(ok).To(BeTrue())
-			return []string{"--delete-stored", "--fingerprint", publicFingerprint(signer.Public())}
+			return []string{"--delete-stored", "--fingerprint", publicFingerprint(bundle()[1].PublicKey)}
 		}),
 	)
 

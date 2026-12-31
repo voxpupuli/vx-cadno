@@ -301,8 +301,10 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > earlier read of the stored chain. The merge also counts a CA bundle it could
 > not read and a published chain it could not decode, since either stops the CRL
 > being amended and neither is a fetched URL's fault. The root CRL re-issue
-> counts both too, and a re-issue that fails or returns something other than
-> the root certificate's CRL.
+> counts only once that CRL is due: a re-issue that fails or returns something
+> other than the root certificate's CRL, and a stored CRL it then could not
+> read, decode, sign or write. Its hourly check of whether the CRL is due counts
+> nothing, because the CRL refresh beside it reads the same CRL and counts it.
 >
 > On the revoke paths alone it also counts a malformed serial on the subject's
 > newest inventory entry, an inventory entry a clean could not add, or an
@@ -320,7 +322,7 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 >   spent the 60-second budget. Those backends reach the read with the deadline
 >   already gone; see [revocation cost](api.md#certificate-status). A queued
 >   revocation is therefore a benign cause of this alert on filesystem and
->   SQLite, once a third failure lands within its window (see
+>   SQLite, once a second failure lands within its window (see
 >   [storage-retry alerts](#storage-retry-alerts)). A wait for another *process*
 >   on the host is refused at acquisition instead and never reaches the read, so
 >   it does not move this counter; see the uncounted list below.
@@ -1238,15 +1240,15 @@ defaults:
 | --- | --- | --- |
 | `VxCadnoCRLSyncFailing` | 3 failed reloads in 10 minutes | about 5 minutes |
 | `VxCadnoOCSPIndexSyncFailing` | 3 failed passes in 30 minutes | 15 to 20 minutes |
-| `VxCadnoCRLUpdateFailing` | 3 failed amendments in 4 hours | on a deployment revoking nothing, at most about 2¼ hours for an unreadable CRL, and about 3¼ for a lock that cannot be taken where `crl_chain` is not set; sooner on a busy one |
+| `VxCadnoCRLUpdateFailing` | 2 failed amendments in 3 hours | for an unreadable CRL, at most about 2¼ hours on a deployment revoking nothing, sooner on a busy one |
 
 The CRL sync and OCSP index sync run on fixed intervals (`crl_sync_interval_sec`,
 `ocsp_index_sync_interval_sec`). CRL amendments have no cycle of their own, but
 the CRL refresh job takes the CRL lock and reads the stored CRL on every replica
 on every pass (`crl_refresh_interval_sec`, hourly by default). So a CRL that
 cannot be read, or whose lock cannot be taken, counts at least once an hour. The
-root CRL refresh runs beside it on the same interval and also reads the stored
-CRL, with or without a root key, so an unreadable one counts twice.
+root CRL refresh beside it does not add to that: it counts only when the root
+certificate's CRL is due and cannot be re-issued or published.
 
 The job signs and writes only when the CRL is due for re-signing: when a third of
 its validity remains, which is about every 40 months at the default
@@ -1261,36 +1263,35 @@ waits until 3 days are left. With a `crl_validity_days` of 9 or less, or a
 With `disable_crl_refresh` set neither refresh runs.
 Unless `crl_chain.file` or `crl_chain.urls` is configured, whose jobs also take
 the lock and read the stored CRL on each pass, every CRL fault then counts only
-on an amendment. The alert then needs three failed amendments in four hours, so a
-fault on a quiet deployment can go unreported until that many are tried.
+on an amendment, and a quiet deployment can go unreported until something is
+revoked.
 
 Each window holds at least one interval more than its threshold. **Lengthening
 one of those intervals without widening the matching window leaves its alert
 unable to fire at all.** See the knob table in the
 [mixin README](https://github.com/voxpupuli/vx-cadno/tree/main/mixin#configurable-thresholds).
 
-The CRL-update alert needs three because one restart can count two: the CRL
-refresh and the root CRL refresh start together and keep the same interval, and
-each counts a stored CRL it cannot read. A restart that catches both stays
-silent.
+Two failures is enough margin for the CRL-update alert because a restart only
+counts there when it breaks an amendment or a refresh pass in flight, which is
+rare, whereas the two syncs fail on nearly every restart.
 
 With [`crl_chain.file` or
-`crl_chain.urls`](configuration.md#publishing-an-upstream-crl-chain) set, the
-root CRL refresh stands down and that job takes its place. The upstream chain
-refresh, or the fetch merge, takes the same lock, reads the same CRL and counts
-its failures into the same counter on its own pass, started alongside the CRL
-refresh. A restart that overlaps them can therefore count two as well. A fetch
-round whose merge failed waits the full interval before the next, like the
-file's pass, rather than taking the backoff a failed entry gets (30 seconds,
-doubling up to the interval). A longer outage therefore still counts once per
-hour from that job.
+`crl_chain.urls`](configuration.md#publishing-an-upstream-crl-chain) set the
+margin is narrower. The upstream chain refresh, or the fetch merge, takes the
+same lock, reads the same CRL and counts its failures into the same counter on
+its own pass, started alongside the CRL refresh. A restart that overlaps them
+can therefore count two and fire. A fetch round whose merge failed waits the
+full interval before the next, like the file's pass, rather than taking the
+backoff a failed entry gets (30 seconds, doubling up to the interval). A longer
+outage therefore still counts once per hour. To keep those silent, set the
+mixin's `crlUpdateThreshold` to `3` and `crlUpdateWindow` to `4h`.
 
-The defaults assume the hourly default `refresh_interval_sec`. A shorter one
-counts more often (at 900 seconds, a storage outage longer than about 30 minutes
-reaches three from that job alone), so raise the mixin's `crlUpdateThreshold` to
-match. The exception is a fresh store held unready for `crl_chain.urls`, which
-keeps that backoff until a merge lands, because it has nothing to serve until
-then: a restart there can count several.
+Those numbers assume the hourly default `refresh_interval_sec`. A shorter one
+counts more often (at 900 seconds, a storage outage longer than about 15 minutes
+reaches two from that job alone), so raise the threshold to match. The exception
+is a fresh store held unready for `crl_chain.urls`, which keeps that backoff
+until a merge lands, because it has nothing to serve until then: a restart there
+can count several.
 
 One failure vx-cadno does not retry falls below the CRL-update threshold: a
 best-effort revocation, which vx-cadno logs and abandons rather than returning

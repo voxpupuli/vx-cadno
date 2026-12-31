@@ -304,7 +304,6 @@ func NewServiceFromSpec(spec BackendSpec) (*StorageService, error) {
 			_ = backend.Close()
 			return nil, err
 		}
-		ov.generatedKeyDir = localPrivKeyDir
 		backend = ov
 	}
 
@@ -343,8 +342,7 @@ func collectOverrides(spec BackendSpec) (map[string]string, error) {
 }
 
 // checkRootKeyPath refuses a CACertFile that is rootKey, the path derived from
-// spec.CAKeyFile. A rootKey among the generated keys is not refused here: the
-// overlay never treats it as a root key (rootKeyAmongGeneratedKeys).
+// spec.CAKeyFile.
 func checkRootKeyPath(spec BackendSpec, rootKey string) error {
 	if spec.CACertFile == "" {
 		return nil

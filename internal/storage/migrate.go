@@ -164,17 +164,6 @@ func MigrateService(ctx context.Context, src, dst *StorageService, opts MigrateO
 		if err != nil {
 			return err
 		}
-		// Migrate writes the CA certificate and key before the root key, so a
-		// destination that will not take the root key is refused here.
-		hasRootKey, err := src.HasCARootKey(ctx)
-		if err != nil {
-			return fmt.Errorf("checking the source for a root key: %w", err)
-		}
-		if hasRootKey {
-			if err := dst.CheckCARootKeyWritable(); err != nil {
-				return fmt.Errorf("destination: %w", err)
-			}
-		}
 		return dst.WithLock(ctx, migrateLockName, func() error {
 			r, e := Migrate(ctx, src.Backend(), dst.Backend(), opts)
 			report = r

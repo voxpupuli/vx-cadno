@@ -25,8 +25,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"github.com/voxpupuli/vx-cadno/internal/outpath"
 )
 
 // OverlayBackend wraps a Backend, redirecting reads and writes for a fixed
@@ -42,11 +40,6 @@ import (
 type OverlayBackend struct {
 	base      Backend
 	overrides map[string]string // logical key -> absolute local path
-
-	// generatedKeyDir is the directory holding the key generated for each
-	// certname, or "". A root key override inside it is never a root key: see
-	// rootKeyAmongGeneratedKeys.
-	generatedKeyDir string
 }
 
 // NewOverlayBackend returns a backend that serves overrides from local
@@ -90,52 +83,6 @@ func (o *OverlayBackend) EnsureReady(ctx context.Context) error {
 	return nil
 }
 
-// rootKeyAmongGeneratedKeys reports whether key is the root key and its
-// override lies inside generatedKeyDir, where <certname>_key.pem holds each
-// generated key and root_key.pem is therefore the key of certname "root". Such a
-// file is read as absent, never deleted and never written as a root key.
-// Symlinks are resolved on both sides.
-func (o *OverlayBackend) rootKeyAmongGeneratedKeys(key string) (bool, error) {
-	p, ok := o.overrides[key]
-	if key != KeyCARootKey || !ok || o.generatedKeyDir == "" {
-		return false, nil
-	}
-	dir, err := outpath.Resolve(filepath.Dir(p))
-	if err != nil {
-		return false, fmt.Errorf("resolving the root key path %s: %w", p, err)
-	}
-	generated, err := outpath.Resolve(o.generatedKeyDir)
-	if err != nil {
-		return false, fmt.Errorf("resolving the private key directory: %w", err)
-	}
-	return dir == generated, nil
-}
-
-// rootKeyLocation implements rootKeyPlacer: the root key override, or "" when it
-// is among the generated keys. An override that cannot be resolved is still
-// named, as it is where the operator has to look.
-func (o *OverlayBackend) rootKeyLocation() (string, bool) {
-	p, ok := o.overrides[KeyCARootKey]
-	if !ok {
-		return "", false
-	}
-	if among, err := o.rootKeyAmongGeneratedKeys(KeyCARootKey); err == nil && among {
-		return "", true
-	}
-	return p, true
-}
-
-// checkRootKeyWritable refuses a root key override inside generatedKeyDir.
-func (o *OverlayBackend) checkRootKeyWritable() error {
-	among, err := o.rootKeyAmongGeneratedKeys(KeyCARootKey)
-	if err != nil || !among {
-		return err
-	}
-	return fmt.Errorf("refusing to write the root key to %s: %s holds the generated keys, named after their "+
-		"certnames, so %s there is the key of certname \"root\"; move ca_key_file to a directory of its own",
-		o.overrides[KeyCARootKey], o.generatedKeyDir, RootKeyFileName)
-}
-
 // refuseBrokenRootKeyOverride is refuseBrokenKeyLink for an overridden root
 // key, whose path vx-cadno chose. A ca_cert_file or ca_key_file link leading
 // nowhere reads as absent, as it did before there was a root key.
@@ -150,13 +97,6 @@ func refuseBrokenRootKeyOverride(key, p string) error {
 // when absent) or delegates to the base backend.
 func (o *OverlayBackend) Get(ctx context.Context, key string) ([]byte, error) {
 	if p, ok := o.overrides[key]; ok {
-		among, err := o.rootKeyAmongGeneratedKeys(key)
-		if err != nil {
-			return nil, err
-		}
-		if among {
-			return nil, &fs.PathError{Op: "get", Path: key, Err: fs.ErrNotExist}
-		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -176,11 +116,6 @@ func (o *OverlayBackend) Get(ctx context.Context, key string) ([]byte, error) {
 // kind for permissions, or delegates to the base backend.
 func (o *OverlayBackend) Put(ctx context.Context, key string, data []byte, kind BlobKind) error {
 	if p, ok := o.overrides[key]; ok {
-		if key == KeyCARootKey {
-			if err := o.checkRootKeyWritable(); err != nil {
-				return err
-			}
-		}
 		if err := refuseBrokenRootKeyOverride(key, p); err != nil {
 			return err
 		}
@@ -196,13 +131,6 @@ func (o *OverlayBackend) Put(ctx context.Context, key string, data []byte, kind 
 // fs.ErrNotExist when absent; otherwise delegates.
 func (o *OverlayBackend) Delete(ctx context.Context, key string) error {
 	if p, ok := o.overrides[key]; ok {
-		among, err := o.rootKeyAmongGeneratedKeys(key)
-		if err != nil {
-			return err
-		}
-		if among {
-			return &fs.PathError{Op: "delete", Path: key, Err: fs.ErrNotExist}
-		}
 		if err := refuseBrokenRootKeyOverride(key, p); err != nil {
 			return err
 		}
@@ -220,9 +148,6 @@ func (o *OverlayBackend) Delete(ctx context.Context, key string) error {
 // Exists reports whether the overridden file exists, or delegates.
 func (o *OverlayBackend) Exists(ctx context.Context, key string) (bool, error) {
 	if p, ok := o.overrides[key]; ok {
-		if among, err := o.rootKeyAmongGeneratedKeys(key); err != nil || among {
-			return false, err
-		}
 		_, err := os.Stat(p)
 		if err == nil {
 			return true, nil
@@ -270,14 +195,9 @@ func (o *OverlayBackend) Close() error {
 }
 
 // Path implements PathProvider: returns the override path for overridden
-// keys, or delegates to the base if it implements PathProvider. A root key
-// override among the generated keys, or one that cannot be resolved, has no
-// path: that file is not the root key.
+// keys, or delegates to the base if it implements PathProvider.
 func (o *OverlayBackend) Path(key string) string {
 	if p, ok := o.overrides[key]; ok {
-		if among, err := o.rootKeyAmongGeneratedKeys(key); err != nil || among {
-			return ""
-		}
 		return p
 	}
 	if pp, ok := o.base.(PathProvider); ok {

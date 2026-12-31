@@ -72,21 +72,24 @@ func NewestRootCRL(chain []*x509.RevocationList, root *x509.Certificate) *x509.R
 
 // publishedRootCRLs returns the published CRL of each self-signed certificate
 // above the CA certificate, and those of these certificates that have none.
+//
+// A failure here is not a CRL update failure: nothing is due to be written yet,
+// and the CRL refresh, which runs on the same interval, reads the same CRL and
+// counts it. Counting it twice would let one backend restart fire
+// VxCadnoCRLUpdateFailing.
 func (c *CA) publishedRootCRLs(ctx context.Context) (published []publishedRootCRL,
 	missing []*x509.Certificate, err error,
 ) {
 	bundle, err := c.bundleCertificates(ctx)
 	if err != nil {
-		c.crlUpdateFailures.Add(1)
 		return nil, nil, fmt.Errorf("finding the root certificate: %w", err)
 	}
-	stored, err := c.readStoredCRL(ctx)
+	stored, err := c.parseStoredCRL(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	chain, err := decodeCRLChain(stored.blob)
 	if err != nil {
-		c.crlUpdateFailures.Add(1)
 		return nil, nil, fmt.Errorf("decoding the published CRL chain: %w", err)
 	}
 	for _, cert := range bundle[1:] {

@@ -83,8 +83,12 @@ const (
 	KeySuperseded = "superseded"
 
 	// RootKeyFileName is the root key's file name, both in a filesystem cadir
-	// and beside a ca_key_file.
-	RootKeyFileName = "root_key.pem"
+	// and beside a ca_key_file. It is not OpenVox Server's root_key.pem, which
+	// earlier releases ignored: a file of that name, in a migrated cadir or named
+	// by a setting, has to stay ignored or accepted as it was. Nor does it end in
+	// _key.pem, as every generated key does (PrivateKeyPath), because ca_key_file
+	// may be in the directory that holds those.
+	RootKeyFileName = "vx-cadno-root-key.pem"
 
 	csrPrefix  = "csr/"
 	certPrefix = "cert/"
@@ -459,36 +463,6 @@ func asKeyFileLister(b Backend) (KeyFileLister, bool) {
 	for {
 		if l, ok := b.(KeyFileLister); ok {
 			return l, true
-		}
-		unwrapper, ok := b.(interface{ Unwrap() Backend })
-		if !ok {
-			return nil, false
-		}
-		b = unwrapper.Unwrap()
-	}
-}
-
-// rootKeyPlacer is implemented by a backend that can keep the root key in a
-// file of its own choosing. It is reached through asRootKeyPlacer rather than a
-// bare type assertion, for the reason KeyFileLister gives: a wrapper that hid it
-// would have a refused root key write reported as allowed.
-type rootKeyPlacer interface {
-	// rootKeyLocation returns the file the root key is kept in, or "" where the
-	// configured file can hold no root key. It returns false when the backend
-	// does not choose the file.
-	rootKeyLocation() (string, bool)
-
-	// checkRootKeyWritable returns the error a root key write would be refused
-	// with because of where its file is, or nil.
-	checkRootKeyWritable() error
-}
-
-// asRootKeyPlacer probes b for the rootKeyPlacer capability, unwrapping wrapper
-// backends the same way asCertIndex does.
-func asRootKeyPlacer(b Backend) (rootKeyPlacer, bool) {
-	for {
-		if r, ok := b.(rootKeyPlacer); ok {
-			return r, true
 		}
 		unwrapper, ok := b.(interface{ Unwrap() Backend })
 		if !ok {

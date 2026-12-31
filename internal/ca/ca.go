@@ -447,9 +447,10 @@ type CA struct {
 	// refresh, the superseded sweep, the crl_chain.file refresh, the
 	// crl_chain.urls merge and the root CRL re-issue) — the read half
 	// centrally, in readStoredCRL, which every path that re-signs reaches, and
-	// which is what makes this cover all nine — plus, on the merge, root CRL
-	// and crl_chain.file paths, a CA bundle that cannot be read or a published
-	// chain that cannot be decoded, and on the revoke paths only, a bad serial,
+	// which is what makes this cover all nine — plus, on the merge and
+	// crl_chain.file paths, a CA bundle that cannot be read, on those and the
+	// root CRL re-issue a published chain that cannot be decoded, and on the
+	// revoke paths only, a bad serial,
 	// an inventory entry Clean could not add or a failed inventory read while
 	// resolving the subject's serial. That last one is how a revocation which
 	// merely queued past LockTimeout lands here on the single-node backends,

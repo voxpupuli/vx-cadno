@@ -846,7 +846,7 @@ var _ = Describe("vx-cadno generate", func() {
 			Expect(os.WriteFile(cfgPath, []byte(
 				"ca_key_algo: ecdsa\nca_key_size: 256\nlogfile: "+logPath+"\n"), 0o644)).To(Succeed())
 			setEnv(configEnvVar, cfgPath)
-			Expect(filepath.Join(caDir, "root_key.pem")).To(BeARegularFile())
+			Expect(filepath.Join(caDir, storage.RootKeyFileName)).To(BeARegularFile())
 
 			_, stderr, err := runGenerate("--cadir", caDir, "--certname", "agent",
 				"--ttl", "8760h", "--key-out", keyPath("agent"))

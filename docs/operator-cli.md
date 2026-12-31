@@ -344,7 +344,7 @@ vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca --hostname puppet.examp
 # there and not the one asked for. Pointing setup at the wrong --cadir
 # therefore names the CA that is really in it.
 
-# The root key is stored in the cadir as root_key.pem. To keep it offline from
+# The root key is stored in the cadir as vx-cadno-root-key.pem. To keep it offline from
 # the start, have setup write it to a new file outside the cadir instead,
 # encrypted under the passphrase on the first line of a file you make first:
 vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca \
@@ -854,7 +854,8 @@ sudo -u puppet vx-cadno export-root-key --out /path/to/root_key.pem \
 
 The command:
 
-1. Refuses if no root key is stored, or if it [cannot read the stored
+1. Refuses if no root key is stored (OpenVox Server's `root_key.pem` [does not
+   count](ca-key-security.md#using-a-root-key-from-openvox-server)), or if it [cannot read the stored
    one](#a-stored-root-key-that-cannot-be-read).
 2. Re-issues the root certificate's CRL and publishes it, so that you leave with
    its full five years. This also re-signs the CA certificate's own CRL.
@@ -948,10 +949,6 @@ error gives the reason:
 - **It is not a private key**, is not PEM, or is an encrypted key that has been
   cut short.
 
-**With `ca_key_file` directly in `<cadir>/private/`, there is no stored root key to
-remove.** A `root_key.pem` there is the [generated key of certname
-`root`](storage-backends/ca-files.md#behaviour): leave it alone.
-
 To remove a stored key that you cannot recover or do not want there:
 
 1. Stop every vx-cadno process and back up the store, as this may be your only
@@ -969,12 +966,6 @@ To store an offline copy again, decrypted, so that vx-cadno uses it:
    table](storage-backends/ca-files.md#removing-an-orphaned-ca-key). Use the
    `ca_key_file` row if that is set, whatever the backend.
 
-   **Do not do this with `ca_key_file` directly in `<cadir>/private/`.** A
-   `root_key.pem` there is the [generated key of certname
-   `root`](storage-backends/ca-files.md#behaviour): the commands below would overwrite
-   it, and vx-cadno would still not use the root key. Move the CA key to a
-   directory of its own and update `ca_key_file` first.
-
    **If its Root key column names a file**, write the key there as the user
    vx-cadno runs as, which must be able to read the copy. The file must belong to
    that user, at mode 0600, which these commands give it. For a package install
@@ -982,8 +973,8 @@ To store an offline copy again, decrypted, so that vx-cadno uses it:
 
    ```bash
    sudo -u puppet bash -c 'umask 077; cd /etc/puppetlabs/puppet/ssl/ca &&
-     openssl pkey -in /path/to/root_key.pem -out root_key.pem.new &&
-     mv -f root_key.pem.new root_key.pem'
+     openssl pkey -in /path/to/root_key.pem -out vx-cadno-root-key.pem.new &&
+     mv -f vx-cadno-root-key.pem.new vx-cadno-root-key.pem'
    ```
 
    `openssl` asks for the copy's passphrase. The key is then **in plaintext in the
@@ -1005,7 +996,7 @@ To store an offline copy again, decrypted, so that vx-cadno uses it:
      `import`:
 
      ```bash
-     (umask 077 && openssl pkey -in /path/to/root_key.pem -out "$SCRATCH/root_key.pem")
+     (umask 077 && openssl pkey -in /path/to/root_key.pem -out "$SCRATCH/vx-cadno-root-key.pem")
      ```
 
    If its step 4, the last `migrate`, fails, the store may be half-written: fix the

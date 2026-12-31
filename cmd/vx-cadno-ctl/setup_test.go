@@ -357,7 +357,7 @@ var _ = Describe("setup subcommand root key", func() {
 		Expect(certs).To(HaveLen(2))
 		Expect(certs[0].CheckSignatureFrom(certs[1])).To(Succeed())
 		Expect(certs[1].CheckSignatureFrom(certs[1])).To(Succeed())
-		Expect(filepath.Join(caDir, "root_key.pem")).To(BeARegularFile())
+		Expect(filepath.Join(caDir, storage.RootKeyFileName)).To(BeARegularFile())
 		Expect(out).To(ContainSubstring(strconv.Quote(certs[0].Subject.CommonName)))
 		Expect(out).NotTo(ContainSubstring("Root key"))
 	})
@@ -390,7 +390,7 @@ var _ = Describe("setup subcommand root key", func() {
 		info, err := os.Stat(keyPath)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)))
-		Expect(filepath.Join(caDir, "root_key.pem")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(caDir, storage.RootKeyFileName)).NotTo(BeAnExistingFile())
 
 		keyPEM, err := os.ReadFile(keyPath)
 		Expect(err).NotTo(HaveOccurred())
@@ -518,7 +518,7 @@ var _ = Describe("setup subcommand root key", func() {
 		info, err := os.Stat(keyPath)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)))
-		Expect(filepath.Join(caDir, "root_key.pem")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(caDir, storage.RootKeyFileName)).NotTo(BeAnExistingFile())
 		keyPEM, err := os.ReadFile(keyPath)
 		Expect(err).NotTo(HaveOccurred())
 		block, _ := pem.Decode(keyPEM)
@@ -692,7 +692,7 @@ var _ = Describe("setup subcommand root key", func() {
 	It("refuses against a cadir that already has a CA certificate", func() {
 		seedExistingCA(caDir, "already-here.example.com")
 		// Without the seeded root key, so that one appearing would show.
-		Expect(os.Remove(filepath.Join(caDir, "root_key.pem"))).To(Succeed())
+		Expect(os.Remove(filepath.Join(caDir, storage.RootKeyFileName))).To(Succeed())
 		_, before := caOnDisk(caDir)
 		keyPath := filepath.Join(outDir, "root.pem")
 
@@ -701,7 +701,7 @@ var _ = Describe("setup subcommand root key", func() {
 		Expect(err).To(MatchError(ContainSubstring("already holds a CA certificate")))
 		Expect(out).To(BeEmpty())
 		Expect(keyPath).NotTo(BeAnExistingFile())
-		Expect(filepath.Join(caDir, "root_key.pem")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(caDir, storage.RootKeyFileName)).NotTo(BeAnExistingFile())
 		_, after := caOnDisk(caDir)
 		Expect(after).To(Equal(before))
 	})
