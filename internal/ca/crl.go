@@ -337,8 +337,8 @@ var ErrForeignStoredCRL = errors.New("the stored CRL was not signed by the CA ce
 
 // parseStoredCRL reads and parses block 0 of the stored CRL, and refuses when it
 // is not one this CA signed. Split out so readStoredCRL has a single error path to
-// count. publishedRootCRLs calls it directly, as it only looks for a root CRL
-// that is due and its failures are not to be counted.
+// count. publishedRootCRLs calls it directly, as the CRL refresh beside it makes
+// the same read and counts it.
 //
 // Only block 0 is parsed here. The rest of the blob is decoded later, by
 // crlChainLocked, and a corrupt ancestor there fails the re-sign — deliberately

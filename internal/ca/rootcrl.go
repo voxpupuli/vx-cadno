@@ -73,23 +73,28 @@ func NewestRootCRL(chain []*x509.RevocationList, root *x509.Certificate) *x509.R
 // publishedRootCRLs returns the published CRL of each self-signed certificate
 // above the CA certificate, and those of these certificates that have none.
 //
-// A failure here is not a CRL update failure: nothing is due to be written yet,
-// and the CRL refresh, which runs on the same interval, reads the same CRL and
-// counts it. Counting it twice would let one backend restart fire
-// VxCadnoCRLUpdateFailing.
+// The stored CRL is read first, and a failure to read it is not counted: the CRL
+// refresh, which runs on the same interval, makes the same read and counts it,
+// and counting it twice would let one backend restart fire
+// VxCadnoCRLUpdateFailing. That refresh reads neither the bundle nor, until its
+// own CRL is due, the rest of the chain, so a failure of either is counted here.
 func (c *CA) publishedRootCRLs(ctx context.Context) (published []publishedRootCRL,
 	missing []*x509.Certificate, err error,
 ) {
-	bundle, err := c.bundleCertificates(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("finding the root certificate: %w", err)
-	}
 	stored, err := c.parseStoredCRL(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
+	bundle, err := c.bundleCertificates(ctx)
+	if err != nil {
+		if !StoppedByShutdown(ctx, err) {
+			c.crlUpdateFailures.Add(1)
+		}
+		return nil, nil, fmt.Errorf("finding the root certificate: %w", err)
+	}
 	chain, err := decodeCRLChain(stored.blob)
 	if err != nil {
+		c.crlUpdateFailures.Add(1)
 		return nil, nil, fmt.Errorf("decoding the published CRL chain: %w", err)
 	}
 	for _, cert := range bundle[1:] {

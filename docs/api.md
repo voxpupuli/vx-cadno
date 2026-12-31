@@ -69,7 +69,7 @@ The isolated signer is given up on after two minutes and an OpenBao signature af
 Once that wait passes 60 seconds the revocation fails on every backend, never as a late success. It fails in two different places, and the difference is visible in your monitoring:
 
 - On PostgreSQL, MySQL, etcd and Redis it reaches its cross-node acquisition with the deadline already spent and is rejected there, before any CRL work. Nothing is written and no counter moves.
-- On SQLite and the filesystem (the default) there is no *cross-node* acquisition to reject it. A wait behind another goroutine in this same process therefore proceeds into the CRL work still carrying the spent deadline, and fails on its first storage read instead. Nothing is written there either, but that failure *is* counted into `vx_cadno_crl_update_failures_total`. So on a single-node deployment a revocation that merely queued too long counts towards `VxCadnoCRLUpdateFailing`, which fires on a third failure within its window (see [storage-retry alerts](metrics.md#storage-retry-alerts)).
+- On SQLite and the filesystem (the default) there is no *cross-node* acquisition to reject it. A wait behind another goroutine in this same process therefore proceeds into the CRL work still carrying the spent deadline, and fails on its first storage read instead. Nothing is written there either, but that failure *is* counted into `vx_cadno_crl_update_failures_total`. So on a single-node deployment a revocation that merely queued too long counts towards `VxCadnoCRLUpdateFailing`, which fires on a second failure within its window (see [storage-retry alerts](metrics.md#storage-retry-alerts)).
 
 The one exception is a wait for a *different process on the same host*, such as a `vx-cadno-ctl` command or a second vx-cadno server. SQLite and the filesystem reject that at acquisition like the others, uncounted, with an error naming the lock. See [running a second process against a live store](storage-backends.md#running-a-second-process-against-a-live-store).
 
@@ -110,8 +110,8 @@ Nor is either status code a statement about [`vx_cadno_crl_update_failures_total
 > the `PUT` first, reads any `409` as an unsigned request and goes on to the
 > `DELETE`.
 >
-> The hourly CRL refresh on that replica is refused for the same reason, and so
-> is the root CRL refresh beside it, or the `crl_chain` job that takes its place.
+> The hourly CRL refresh on that replica is refused for the same reason and counts
+> each time, as does a `crl_chain` job where one is configured.
 > So [`VxCadnoCRLUpdateFailing`](metrics.md#storage-retry-alerts) fires within
 > about 2¼ hours, or 1¼ if a revocation has already been refused (unless
 > `disable_crl_refresh` is set), and `VxCadnoCRLSyncFailing` within minutes.

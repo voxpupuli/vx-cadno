@@ -479,8 +479,9 @@ var _ = Describe("root CRL", func() {
 			It("starts with a chain it cannot decode, warning once", func() {
 				Expect(store.UpdateCRL(ctx, junkAfterOwn())).To(Succeed())
 
-				restart()
+				next := restart()
 
+				Expect(next.CRLUpdateFailures()).To(Equal(uint64(1)))
 				Expect(logged(unreadable)).To(Equal(1))
 				Expect(logs.String()).To(MatchRegexp(
 					`level=WARN msg="` + unreadable + `.*decoding the published CRL chain`))
@@ -692,29 +693,70 @@ var _ = Describe("root CRL", func() {
 				Entry("not a CRL", func() []byte { return []byte("junk") }, "parsing"),
 			)
 
-			// The CRL refresh beside it reads the same CRL and counts it. Counting it
-			// here too would make one backend restart two failures, which is what
-			// VxCadnoCRLUpdateFailing fires on.
-			DescribeTable("reports stored state it cannot read without counting it, writing nothing",
-				func(corrupt func(), message string) {
+			// The CRL refresh runs beside it on the same interval. A fault both meet
+			// must count once between them, or one backend restart is the two failures
+			// VxCadnoCRLUpdateFailing fires on, and one that only this job meets must
+			// count here, or nothing alerts on it.
+			DescribeTable("reports stored state it cannot read, counted once between it and the CRL refresh",
+				func(corrupt func(), message string, countedHere int) {
 					corrupt()
 					before := storedBlob()
+
 					reissued, err := c.RefreshRootCRLIfDue(ctx)
+
 					Expect(err).To(MatchError(ContainSubstring(message)))
 					Expect(reissued).To(BeFalse())
+					Expect(c.CRLUpdateFailures()).To(BeNumerically("==", countedHere))
+
+					_, err = c.RefreshCRLIfDue(ctx, time.Hour)
+					Expect(err != nil).To(Equal(countedHere == 0))
+					Expect(c.CRLUpdateFailures()).To(Equal(uint64(1)))
 					Expect(storedBlob()).To(Equal(before))
-					Expect(c.CRLUpdateFailures()).To(BeZero())
 				},
 				Entry("the CA bundle", func() {
 					Expect(store.SaveCACert(ctx, []byte("junk"))).To(Succeed())
-				}, "finding the root certificate"),
+				}, "finding the root certificate", 1),
 				Entry("the CA certificate's own CRL", func() {
 					Expect(store.UpdateCRL(ctx, []byte("junk"))).To(Succeed())
-				}, "failed to decode CRL PEM"),
+				}, "failed to decode CRL PEM", 0),
 				Entry("a CRL further down the chain", func() {
 					Expect(store.UpdateCRL(ctx, junkAfterOwn())).To(Succeed())
-				}, "decoding the published CRL chain"),
+				}, "decoding the published CRL chain", 1),
 			)
+
+			It("counts a backend that answers no read once between it and the CRL refresh", func() {
+				down := errors.New("backend is down")
+				c.Storage = storage.NewWithBackend(readHookBackend{
+					FilesystemBackend: storage.NewFilesystemBackend(dir),
+					onGet:             func(string) error { return down },
+				}, dir)
+
+				_, err := c.RefreshRootCRLIfDue(ctx)
+				Expect(err).To(MatchError(down))
+				_, err = c.RefreshCRLIfDue(ctx, time.Hour)
+				Expect(err).To(MatchError(down))
+
+				Expect(c.CRLUpdateFailures()).To(Equal(uint64(1)))
+			})
+
+			It("counts no failure when a shutdown ends the read of the CA bundle", func() {
+				stopping, cancel := context.WithCancel(ctx)
+				defer cancel()
+				c.Storage = storage.NewWithBackend(readHookBackend{
+					FilesystemBackend: storage.NewFilesystemBackend(dir),
+					onGet: func(key string) error {
+						if key == storage.KeyCACert {
+							cancel()
+						}
+						return stopping.Err()
+					},
+				}, dir)
+
+				_, err := c.RefreshRootCRLIfDue(stopping)
+
+				Expect(err).To(MatchError(context.Canceled))
+				Expect(c.CRLUpdateFailures()).To(BeZero())
+			})
 
 			It("counts a chain that stops decoding before the publication as one failure", func() {
 				reissue := c.RootCRLReissuer

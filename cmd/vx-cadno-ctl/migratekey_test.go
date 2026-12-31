@@ -191,6 +191,7 @@ var _ = Describe("migrate command CA key encryption", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(filepath.Join(dstDir, "ca_crt.pem")).To(BeARegularFile())
 		Expect(filepath.Join(dstDir, "root_key.pem")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(dstDir, storage.RootKeyFileName)).NotTo(BeAnExistingFile())
 		Expect(os.ReadFile(left)).To(Equal([]byte("not a key")))
 	})
 

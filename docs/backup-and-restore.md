@@ -75,9 +75,12 @@ to recover one from the other.
   the root key too if the backup holds it. A backup made before you took the root
   key offline still does.
 
-Encryption protects only the CA key and the root key that vx-cadno stores. The other
-private keys in the backup, a `root_key.pem` that OpenVox Server left in the cadir, and
-any database password in the configuration, are readable.
+Encryption protects only the CA key and the root key, and only where the stored copy
+is encrypted. A `vx-cadno-root-key.pem` that you put in place yourself, such as one
+[copied from OpenVox
+Server](ca-key-security.md#using-a-root-key-from-openvox-server), stays in plaintext.
+So do the other private keys in the backup, a `root_key.pem` that OpenVox Server left
+in the cadir, and any database password in the configuration.
 
 ## Does vx-cadno have to stop?
 

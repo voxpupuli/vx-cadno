@@ -301,10 +301,12 @@ query, and `vx_cadno_crl_sync_failures_total` for why it is stuck.
 > earlier read of the stored chain. The merge also counts a CA bundle it could
 > not read and a published chain it could not decode, since either stops the CRL
 > being amended and neither is a fetched URL's fault. The root CRL re-issue
-> counts only once that CRL is due: a re-issue that fails or returns something
-> other than the root certificate's CRL, and a stored CRL it then could not
-> read, decode, sign or write. Its hourly check of whether the CRL is due counts
-> nothing, because the CRL refresh beside it reads the same CRL and counts it.
+> counts both too, on its hourly check of whether that CRL is due and at a start
+> with no root key stored. Neither counts a stored CRL it cannot read, because
+> the CRL refresh beside it makes the same read and counts it. Once the root CRL
+> is due, a re-issue that fails or returns something other than the root
+> certificate's CRL counts, and so does a stored CRL that then cannot be read,
+> decoded, signed or written.
 >
 > On the revoke paths alone it also counts a malformed serial on the subject's
 > newest inventory entry, an inventory entry a clean could not add, or an
@@ -1247,8 +1249,10 @@ The CRL sync and OCSP index sync run on fixed intervals (`crl_sync_interval_sec`
 the CRL refresh job takes the CRL lock and reads the stored CRL on every replica
 on every pass (`crl_refresh_interval_sec`, hourly by default). So a CRL that
 cannot be read, or whose lock cannot be taken, counts at least once an hour. The
-root CRL refresh beside it does not add to that: it counts only when the root
-certificate's CRL is due and cannot be re-issued or published.
+root CRL refresh beside it does not add to that. It counts what the CRL refresh
+does not check: a CA bundle that cannot be read, a CRL further down the chain
+that cannot be decoded, and a root CRL that is due and cannot be re-issued or
+published.
 
 The job signs and writes only when the CRL is due for re-signing: when a third of
 its validity remains, which is about every 40 months at the default

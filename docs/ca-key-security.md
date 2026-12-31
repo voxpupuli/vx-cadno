@@ -345,8 +345,22 @@ it re-issued as fresh, without the revocations made since.
 permissions, or copy it with `vx-cadno-ctl migrate`.
 
 To have vx-cadno keep the root certificate's CRL current with that key, or to
-take the key offline with `export-root-key`, stop vx-cadno and give the key the
-name vx-cadno uses. On a package install:
+take the key offline with `export-root-key`, vx-cadno needs a copy of it where it
+keeps its own. A file in the CA directory is that place only on the `filesystem`
+backend. With `ca_key_file` set, whatever the backend, it is that file's
+directory. On any other backend the root key is an entry in the store, and
+vx-cadno does not read a file:
+
+- If you have yet to run `vx-cadno-ctl migrate` from the OpenVox Server CA
+  directory, make the copy below in that directory first. `migrate` then takes
+  it into the store.
+- If the store is already in use, follow the steps for storing an offline copy
+  again, at the end of [a stored root key that cannot be
+  read](operator-cli.md#a-stored-root-key-that-cannot-be-read), with OpenVox
+  Server's `root_key.pem` as the offline copy.
+
+To make the copy, stop vx-cadno and give the key the name vx-cadno uses. On a
+package install:
 
 ```bash
 sudo -u puppet bash -c 'umask 077; cd /etc/puppetlabs/puppet/ssl/ca &&
@@ -354,8 +368,10 @@ sudo -u puppet bash -c 'umask 077; cd /etc/puppetlabs/puppet/ssl/ca &&
 ```
 
 With `ca_key_file` set, put the copy in that file's directory instead. Then start
-vx-cadno, and look for the warning that starts `The root key is stored:`. From
-then on the copy is [treated as any stored root
+vx-cadno, and look for the warning that starts `The root key is stored:`. If it
+is not there, vx-cadno is not using the key: a warning that starts `The stored
+root key is not used` gives the reason, and with neither, it found no root key.
+From then on the copy is [treated as any stored root
 key](#while-the-root-key-is-stored): a world-readable one refuses startup, and
 `migrate` copies it, and refuses if it cannot read it. `encrypt_ca_key` does not
 encrypt a plaintext copy, and with that setting on, vx-cadno warns of it at
