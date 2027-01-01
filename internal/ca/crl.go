@@ -241,15 +241,16 @@ func newEmptyCRL(cert *x509.Certificate, key crypto.Signer, validity time.Durati
 // fleet-wide with every series flat.
 //
 // crlUpdateFailures is the right counter by its own definition -- "a CRL that
-// could not be re-signed, written or read, on any of the eight paths that
-// write one" -- and docs/metrics.md says so. Revoke by subject, which
-// is also how Clean revokes, revoke by serial and reissue take the CRL lock
-// through here; expiry cleanup, the background CRL refresh and the
-// crl_chain.urls merge take it through withCRLLockYielding, which counts the
-// same way except when a shutdown ends the wait; the superseded sweep and the
-// crl_chain.file refresh take it directly. Detecting the arm by whether fn
-// ran, rather than by matching on the error, keeps this independent of how the
-// storage layer words its wrapping.
+// could not be re-signed, written or read, on any of the nine paths that write
+// one" -- and docs/metrics.md says so. Revoke by subject, which is also how
+// Clean revokes, revoke by serial and reissue take the CRL lock through here,
+// as does ReissueRootCRLNow; expiry cleanup, the background CRL refresh, the
+// root CRL refresh and the crl_chain.urls merge take it through
+// withCRLLockYielding, which counts the same way except when a shutdown ends
+// the wait; the superseded sweep and the crl_chain.file refresh take it
+// directly. Detecting the arm by whether fn ran, rather than by matching on
+// the error, keeps this independent of how the storage layer words its
+// wrapping.
 func (c *CA) withCRLLockCounted(ctx context.Context, fn func() error) error {
 	ran := false
 	err := c.Storage.WithLock(ctx, lockNameCRL, func() error {
@@ -335,8 +336,9 @@ func (c *CA) readStoredCRL(ctx context.Context) (*storedCRL, error) {
 var ErrForeignStoredCRL = errors.New("the stored CRL was not signed by the CA certificate this process is using")
 
 // parseStoredCRL reads and parses block 0 of the stored CRL, and refuses when it
-// is not one this CA signed. Split out only so readStoredCRL has a single error
-// path to count; it has no other caller.
+// is not one this CA signed. Split out so readStoredCRL has a single error path to
+// count. publishedRootCRLs calls it directly, as the CRL refresh beside it makes
+// the same read and counts it.
 //
 // Only block 0 is parsed here. The rest of the blob is decoded later, by
 // crlChainLocked, and a corrupt ancestor there fails the re-sign — deliberately

@@ -18,19 +18,26 @@
 package ca
 
 import (
+	"context"
 	"crypto"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/subtle"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/voxpupuli/vx-cadno/internal/boundedfile"
+	"github.com/voxpupuli/vx-cadno/internal/pkcs8enc"
 )
 
 // Encrypted PEM envelope format (inside the PEM block body):
@@ -53,22 +60,24 @@ const (
 	argon2Memory  = 64 * 1024 // 64 MiB
 	argon2Threads = 4
 	argon2KeyLen  = 32
-
-	encryptedPEMType = "ENCRYPTED PRIVATE KEY"
 )
+
+// EncryptedPEMType is the PEM type of a private key encrypted in vx-cadno's own
+// form. OpenSSL gives an encrypted PKCS#8 key the same type.
+const EncryptedPEMType = "ENCRYPTED PRIVATE KEY"
 
 // KeyPassphraseConfig holds the passphrase source for CA key encryption.
 type KeyPassphraseConfig struct {
 	// PassphraseFile is a path to a file containing the passphrase (its first line,
 	// taken verbatim -- see readPassphraseFile).
 	PassphraseFile string
-	// PassphraseEnvVar is the name of the environment variable holding the passphrase.
+	// EnvVarName is the name of the environment variable holding the passphrase.
 	// Defaults to DefaultPassphraseEnvVar.
-	PassphraseEnvVar string
+	EnvVarName string
 }
 
 // DefaultPassphraseEnvVar is the variable the passphrase is read from when
-// KeyPassphraseConfig.PassphraseEnvVar is empty.
+// KeyPassphraseConfig.EnvVarName is empty.
 const DefaultPassphraseEnvVar = "VX_CADNO_KEY_PASSPHRASE" //nolint:gosec // G101: the name of the variable holding the passphrase, not a passphrase
 
 // EnvVar returns the name of the environment variable the passphrase is read
@@ -77,8 +86,8 @@ const DefaultPassphraseEnvVar = "VX_CADNO_KEY_PASSPHRASE" //nolint:gosec // G101
 // Exported so the launcher withholds from the frontend exactly the variable
 // this package reads, rather than its own copy of the name.
 func (cfg KeyPassphraseConfig) EnvVar() string {
-	if cfg.PassphraseEnvVar != "" {
-		return cfg.PassphraseEnvVar
+	if cfg.EnvVarName != "" {
+		return cfg.EnvVarName
 	}
 	return DefaultPassphraseEnvVar
 }
@@ -122,7 +131,7 @@ func encryptKeyPEM(pkcs8DER, passphrase []byte) ([]byte, error) {
 	envelope = append(envelope, ciphertext...)
 
 	return pem.EncodeToMemory(&pem.Block{
-		Type:  encryptedPEMType,
+		Type:  EncryptedPEMType,
 		Bytes: envelope,
 	}), nil
 }
@@ -135,13 +144,26 @@ var errNotOwnEnvelope = errors.New("the key is not in vx-cadno's own encrypted f
 	"a key encrypted by another tool, such as OpenSSL, has the same PEM header and has to be " +
 	"decrypted with that tool first")
 
-// decryptKeyDER decrypts an encrypted PEM envelope and returns the PKCS#8 DER.
-func decryptKeyDER(envelope, passphrase []byte) ([]byte, error) {
+// ErrDecryptedKeyUnusable reports a key the passphrase opened that does not hold
+// a private key. Another passphrase is no remedy.
+var ErrDecryptedKeyUnusable = errors.New("parsing decrypted CA key")
+
+// checkKeyEnvelope refuses bytes that no passphrase could open: ones too short
+// to be vx-cadno's own envelope, or without its version byte.
+func checkKeyEnvelope(envelope []byte) error {
 	if len(envelope) < keyEncMinLen {
-		return nil, fmt.Errorf("encrypted key envelope too short")
+		return fmt.Errorf("encrypted key envelope too short")
 	}
 	if envelope[0] != keyEncVersion {
-		return nil, fmt.Errorf("unsupported encrypted key version %d: %w", envelope[0], errNotOwnEnvelope)
+		return fmt.Errorf("unsupported encrypted key version %d: %w", envelope[0], errNotOwnEnvelope)
+	}
+	return nil
+}
+
+// decryptKeyDER decrypts an encrypted PEM envelope and returns the PKCS#8 DER.
+func decryptKeyDER(envelope, passphrase []byte) ([]byte, error) {
+	if err := checkKeyEnvelope(envelope); err != nil {
+		return nil, err
 	}
 
 	offset := 1
@@ -171,7 +193,7 @@ func decryptKeyDER(envelope, passphrase []byte) ([]byte, error) {
 
 // isEncryptedPEM reports whether the PEM block is an encrypted private key.
 func isEncryptedPEM(block *pem.Block) bool {
-	return block != nil && block.Type == encryptedPEMType
+	return block != nil && block.Type == EncryptedPEMType
 }
 
 // encryptAndMarshalKey encrypts a crypto.Signer private key with the given
@@ -228,6 +250,11 @@ func logCAKeyStoredEncrypted() {
 // decryptCAKey decrypts an encrypted CA key PEM block under the passphrase cfg
 // resolves, and parses it. need is as for encodeCAKey.
 func decryptCAKey(block *pem.Block, cfg KeyPassphraseConfig, caDir string, need passphraseNeed) (crypto.Signer, error) {
+	// Before the passphrase is resolved, so that a key no passphrase opens is
+	// not refused by asking for one.
+	if err := checkKeyEnvelope(block.Bytes); err != nil {
+		return nil, fmt.Errorf("decrypting CA key: %w", err)
+	}
 	passphrase, err := resolvePassphrase(cfg, caDir, need)
 	if err != nil {
 		return nil, fmt.Errorf("resolving CA key passphrase: %w", err)
@@ -238,11 +265,11 @@ func decryptCAKey(block *pem.Block, cfg KeyPassphraseConfig, caDir string, need 
 	}
 	k, err := x509.ParsePKCS8PrivateKey(pkcs8DER)
 	if err != nil {
-		return nil, fmt.Errorf("parsing decrypted CA key: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrDecryptedKeyUnusable, err)
 	}
 	signer, ok := k.(crypto.Signer)
 	if !ok {
-		return nil, fmt.Errorf("decrypted CA key does not implement crypto.Signer")
+		return nil, fmt.Errorf("%w: it does not implement crypto.Signer", ErrDecryptedKeyUnusable)
 	}
 	return signer, nil
 }
@@ -344,7 +371,9 @@ func (n passphraseNeed) fileReadLabel() string {
 // encrypted needs a passphrase even with encrypt_ca_key off; a stored key held
 // in plaintext needs none even with encrypt_ca_key on, since the server does
 // not re-encrypt a key that already exists (only the offline vx-cadno-ctl
-// import and migrate do). Only when there is no stored key --
+// import and migrate do). An encrypted key that is not in vx-cadno's own
+// envelope needs none either, because no passphrase opens it: Init refuses it,
+// and CheckKeyPassphrase before that. Only when there is no stored key --
 // the bootstrap case, where one is about to be written -- does the flag decide.
 //
 // storedKeyPEM is the PEM as the store holds it, or nil when the store has no
@@ -354,7 +383,7 @@ func (n passphraseNeed) fileReadLabel() string {
 func PassphraseNeeded(encryptCAKey bool, storedKeyPEM []byte) bool {
 	if len(storedKeyPEM) > 0 {
 		if block, _ := pem.Decode(storedKeyPEM); block != nil {
-			return isEncryptedPEM(block)
+			return isEncryptedPEM(block) && checkKeyEnvelope(block.Bytes) == nil
 		}
 	}
 	return encryptCAKey
@@ -368,10 +397,24 @@ func PassphraseNeeded(encryptCAKey bool, storedKeyPEM []byte) bool {
 // CA came up when it never will. cmd/vx-cadno's preflight calls this for the
 // same reason it preflights the instance lock and key permissions.
 //
+// A stored key in the encrypted PEM type that no passphrase opens is refused
+// here too, whether or not a source is configured, with the cause Init would
+// give.
+//
 // The resolved passphrase is zeroed before returning. Nothing here needs its
 // value -- only whether it exists -- and a copy left in the parent's memory
 // would be a copy the parent never had a reason to hold.
 func CheckKeyPassphrase(cfg KeyPassphraseConfig, caDir string, encryptCAKey bool, storedKeyPEM []byte) error {
+	if block, _ := pem.Decode(storedKeyPEM); isEncryptedPEM(block) {
+		if err := checkKeyEnvelope(block.Bytes); err != nil {
+			remedy := "restore the key from a backup: see docs/backup-and-restore.md"
+			if errors.Is(err, errNotOwnEnvelope) {
+				remedy = "to store it again once decrypted, see \"Encrypting a key that already exists\" in " +
+					"docs/ca-key-security.md"
+			}
+			return fmt.Errorf("the CA key in the store cannot be read: %w; %s", err, remedy)
+		}
+	}
 	if !PassphraseNeeded(encryptCAKey, storedKeyPEM) {
 		return nil
 	}
@@ -414,7 +457,7 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 	if cfg.PassphraseFile != "" {
 		pp, err := readPassphraseFile(cfg.PassphraseFile)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s %s: %w", need.fileReadLabel(), cfg.PassphraseFile, err)
+			return nil, fmt.Errorf("reading %s: %w", need.fileReadLabel(), err)
 		}
 		return pp, nil
 	}
@@ -440,6 +483,20 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 		"against a copied backup, disk image or snapshot", need.because(), need.fileSetting(), envVar)
 }
 
+// PassphraseFileError returns err, from opening or checking the file a
+// passphrase setting names, without the file name that an fs.PathError carries.
+// An operator may have set the passphrase itself where the path belongs, and
+// then that name is the passphrase, on its way to a log. Callers name the
+// setting instead. It still matches the cause, such as fs.ErrNotExist.
+func PassphraseFileError(err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return fmt.Errorf("%w (the setting's value is not shown, in case it is the passphrase and not a path)",
+			pathErr.Err)
+	}
+	return err
+}
+
 // readPassphraseFile reads a passphrase from a file, using the first line.
 //
 // "First line" means up to the first CR or LF, and nothing else is removed: a
@@ -448,9 +505,15 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 func readPassphraseFile(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, PassphraseFileError(err)
 	}
-	// First line only. Not trimmed -- see the doc comment.
+	return firstLinePassphrase(data)
+}
+
+// firstLinePassphrase returns the passphrase in data, the contents of a
+// passphrase file, under the rule readPassphraseFile documents.
+func firstLinePassphrase(data []byte) ([]byte, error) {
+	// First line only. Not trimmed -- see readPassphraseFile.
 	for i, b := range data {
 		if b == '\n' || b == '\r' {
 			data = data[:i]
@@ -458,9 +521,78 @@ func readPassphraseFile(path string) ([]byte, error) {
 		}
 	}
 	if len(data) == 0 {
-		return nil, fmt.Errorf("passphrase file %s is empty", path)
+		return nil, errors.New("the passphrase file is empty")
 	}
 	return data, nil
+}
+
+const (
+	// maxRootKeyPassphraseFileBytes bounds the file ReadRootKeyPassphrase reads,
+	// so that a mistaken path (a log, a disk image) is refused, not loaded.
+	maxRootKeyPassphraseFileBytes = 64 << 10
+
+	// rootKeyPassphraseReadTimeout bounds how long that read may take.
+	rootKeyPassphraseReadTimeout = 10 * time.Second
+)
+
+// ReadRootKeyPassphrase reads the passphrase of an offline copy of the root key
+// from path: its first line, verbatim, as readPassphraseFile takes one. It
+// refuses one that openssl could not open the copy with, given the same file,
+// and one that is the CA key passphrase, where caKey names a source for that:
+// the copy is to stay closed to whoever learns the passphrase vx-cadno runs with.
+func ReadRootKeyPassphrase(ctx context.Context, path string, caKey KeyPassphraseConfig) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, rootKeyPassphraseReadTimeout)
+	defer cancel()
+	data, err := boundedfile.Read(ctx, path, maxRootKeyPassphraseFileBytes)
+	if err != nil {
+		return nil, PassphraseFileError(err)
+	}
+	passphrase, err := firstLinePassphrase(data)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > len(passphrase) && data[len(passphrase)] == '\r' {
+		return nil, errors.New("the first line contains a carriage return, as a file with Windows line endings does: " +
+			"vx-cadno would drop it but 'openssl -passin file:' keeps it, so this file would not open the key with " +
+			"openssl; remove the carriage return")
+	}
+	if err := pkcs8enc.CheckPassphrase(passphrase); err != nil {
+		return nil, err
+	}
+	// An error means no CA key passphrase is configured, or none can be read, so
+	// there is nothing to compare. If the run needs one, loading or writing the CA
+	// key reports it. The directory is only for that error's text.
+	if caPassphrase, err := resolvePassphrase(caKey, "", needEncryptConfigured); err == nil &&
+		subtle.ConstantTimeCompare(passphrase, caPassphrase) == 1 {
+		return nil, errors.New("this is the CA key passphrase: the root key's offline copy needs one of its own")
+	}
+	return passphrase, nil
+}
+
+// EncodeOfflineRootKey encodes a root key that is to leave vx-cadno, as PKCS#8
+// that openssl reads: encrypted under passphrase, or in plaintext if unencrypted
+// is set. It refuses to be given neither or both, so that a plaintext key is
+// only ever the caller's explicit choice.
+func EncodeOfflineRootKey(key crypto.Signer, passphrase []byte, unencrypted bool) ([]byte, error) {
+	switch {
+	case len(passphrase) == 0 && !unencrypted:
+		return nil, errors.New("neither a passphrase for the root key's offline copy nor the choice to leave it " +
+			"unencrypted was given")
+	case len(passphrase) > 0 && unencrypted:
+		return nil, errors.New("both a passphrase for the root key's offline copy and the choice to leave it " +
+			"unencrypted were given")
+	case unencrypted:
+		der, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			return nil, fmt.Errorf("encoding the root key: %w", err)
+		}
+		return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
+	}
+	keyPEM, err := pkcs8enc.Encrypt(key, passphrase)
+	if err != nil {
+		return nil, fmt.Errorf("encrypting the root key's offline copy: %w", err)
+	}
+	return keyPEM, nil
 }
 
 // autoPassphrasePath returns <cadir>/private/.ca_key_passphrase, where a

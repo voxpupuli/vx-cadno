@@ -231,3 +231,118 @@ var _ = Describe("Plaintext CA key under encrypt_ca_key", func() {
 // pathlessBackend hides the filesystem backend's PathProvider, so the store
 // reports no file paths, as a database backend does.
 type pathlessBackend struct{ storage.Backend }
+
+// The warning for a stored root key held in plaintext under encrypt_ca_key: one
+// adopted from OpenVox Server, or written before the setting.
+var _ = Describe("Plaintext root key under encrypt_ca_key", func() {
+	const warningText = "the stored root key is not encrypted"
+
+	var (
+		store  *storage.StorageService
+		logBuf *bytes.Buffer
+		pp     ca.KeyPassphraseConfig
+	)
+
+	warnings := func() []string {
+		var out []string
+		for line := range strings.SplitSeq(logBuf.String(), "\n") {
+			if strings.Contains(line, warningText) {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+
+	// bootstrap creates a CA and its root in store, both keys encrypted or not.
+	bootstrap := func(encrypt bool) *ca.CA {
+		GinkgoHelper()
+		first := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+		first.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		first.EncryptCAKey = encrypt
+		first.KeyPassphrase = pp
+		Expect(first.Init(context.Background())).To(Succeed())
+		logBuf.Reset()
+		return first
+	}
+
+	start := func(encrypt bool) {
+		GinkgoHelper()
+		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+		myCA.EncryptCAKey = encrypt
+		myCA.KeyPassphrase = pp
+		Expect(myCA.Init(context.Background())).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		store = storage.New(GinkgoT().TempDir())
+		GinkgoT().Setenv(ca.DefaultPassphraseEnvVar, "")
+		ppFile := filepath.Join(GinkgoT().TempDir(), "passphrase")
+		Expect(os.WriteFile(ppFile, []byte("warning-spec-passphrase\n"), 0o600)).To(Succeed())
+		pp = ca.KeyPassphraseConfig{PassphraseFile: ppFile}
+
+		logBuf = &bytes.Buffer{}
+		orig := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+		DeferCleanup(func() { slog.SetDefault(orig) })
+	})
+
+	It("warns once, naming the key and a documentation section, and leaves the key alone", func() {
+		bootstrap(false)
+		before, err := store.GetCARootKey(context.Background())
+		Expect(err).NotTo(HaveOccurred())
+
+		start(true)
+
+		Expect(warnings()).To(HaveLen(1))
+		Expect(warnings()[0]).To(ContainSubstring("level=WARN"))
+		Expect(warnings()[0]).To(ContainSubstring("key=" + store.CARootKeyPath()))
+		pointer := regexp.MustCompile(`see \\"([^"\\]+)\\" in (docs/[\w.-]+\.md)`).
+			FindStringSubmatch(warnings()[0])
+		Expect(pointer).NotTo(BeNil(), "the warning must name a section and a file")
+		doc, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(pointer[2])))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(doc)).To(ContainSubstring("\n### " + pointer[1] + "\n"))
+
+		Expect(store.GetCARootKey(context.Background())).To(Equal(before))
+	})
+
+	It("warns when only the root key is plaintext", func() {
+		first := bootstrap(true)
+		der, err := x509.MarshalPKCS8PrivateKey(first.CAKey)
+		Expect(err).NotTo(HaveOccurred())
+		// Any plaintext key will do: the warning is about how it is stored.
+		Expect(store.SaveCARootKey(context.Background(),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))).To(Succeed())
+
+		start(true)
+
+		Expect(warnings()).To(HaveLen(1))
+	})
+
+	It("does not warn when the root key is encrypted", func() {
+		bootstrap(true)
+
+		start(true)
+
+		Expect(warnings()).To(BeEmpty())
+	})
+
+	It("does not warn when the setting is off", func() {
+		bootstrap(false)
+
+		start(false)
+
+		Expect(warnings()).To(BeEmpty())
+	})
+
+	It("does not warn from a frontend, which never reads the key", func() {
+		signerCA := bootstrap(false)
+
+		frontend := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+		frontend.EncryptCAKey = true
+		frontend.ExternalSigner = signerCA.CAKey
+		Expect(frontend.Init(context.Background())).To(Succeed())
+
+		Expect(warnings()).To(BeEmpty())
+	})
+})

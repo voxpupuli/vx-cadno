@@ -275,7 +275,8 @@ func preflightInstanceLock(ctx context.Context, cfg *serverConfig) error {
 // Lstat/Stat and never opens it, and KeyPermWarning carries only Path, Mode,
 // Unreadable and Err -- so no file contents exist anywhere in the flow to leak.
 // Naming the file is the whole point of the message, since the operator has to
-// chmod it.
+// chmod it. A path that could not be checked is named by its setting instead:
+// it may be a passphrase set there by mistake.
 //
 // Dismissed per alert (#62, #64-#67, all "false positive") rather than excluded
 // by rule in .github/codeql/codeql-config.yml. That file excludes
@@ -323,6 +324,12 @@ func preflightKeyMaterial(ctx context.Context, cfg *serverConfig, role string) (
 	defer func() { _ = rt.Close() }()
 
 	warnings := rt.Store.CheckKeyPermissions(cfg.CAKeyPassphraseFile)
+	for i := range warnings {
+		// Nothing shows that an unreadable path is a path: see PassphraseFileError.
+		if w := &warnings[i]; w.Unreadable && w.Path == cfg.CAKeyPassphraseFile {
+			w.Path, w.Err = "ca_key_passphrase_file", ca.PassphraseFileError(w.Err)
+		}
+	}
 	if err := refuseOnKeyPermissions(warnings, cfg.InsecureAllowWorldReadableKeys); err != nil {
 		return warnings, err
 	}
@@ -333,16 +340,17 @@ func preflightKeyMaterial(ctx context.Context, cfg *serverConfig, role string) (
 }
 
 // refuseOnMissingPassphrase refuses when the CA will need a key passphrase and
-// no source for one is configured.
+// no source for one is configured, and when the stored key is encrypted in a
+// form that no passphrase opens.
 //
 // Whether it will need one is a question about the stored key, not about
 // encrypt_ca_key: loadCAKeyFromDisk resolves a passphrase whenever the stored
-// PEM is an encrypted block, so an operator who turns encrypt_ca_key off while
-// the key on disk stays encrypted still needs one, and an operator whose stored
-// key is plaintext does not need one even with the setting on. Reading the key
-// is therefore the only way to ask the question the server will actually ask;
-// a check written as "if cfg.EncryptCAKey" would pass here and then die past
-// the fork for the one case it did not cover.
+// PEM is in vx-cadno's own encrypted form, so an operator who turns
+// encrypt_ca_key off while the key on disk stays encrypted still needs one, and
+// an operator whose stored key is plaintext does not need one even with the
+// setting on. Reading the key is therefore the only way to ask the question the
+// server will actually ask; a check written as "if cfg.EncryptCAKey" would pass
+// here and then die past the fork for the one case it did not cover.
 //
 // A store that cannot say whether it has a key, or cannot hand it over, falls
 // back to the setting. That is deliberately not fail-closed: the store opened
@@ -402,16 +410,17 @@ func refuseOnMissingPassphrase(ctx context.Context, rt *caRuntime, cfg *serverCo
 // hosts (many replicas are expected), one offering no store-wide lock at all,
 // and one whose lock set is unavailable.
 //
-// Two of the four callers discard it today, and the reason differs per caller
+// Three of the five callers discard it today, and the reason differs per caller
 // rather than following a rule: csr and import-ca-cert displace a writer rather
-// than compute over a snapshot, so a lost race is a conflict they would notice.
+// than compute over a snapshot, so a lost race is a conflict they would notice;
+// export-root-key does what it does to the root key under the bootstrap lock.
 // generate has the same snapshot exposure the rebuild does — its own pre-flight
 // says a concurrent append can leave an HMAC covering a blob that never existed
 // — but warns rather than refusing, and changing that is out of scope for #188;
 // it reads the answer only to decide whether --force prints a note naming
 // vx-cadno-ctl renew (#247). Only rebuild-inventory-hmac refuses on it. A
-// fifth caller should decide deliberately rather than copy whichever neighbour
-// it read first.
+// further caller should decide deliberately rather than copy whichever
+// neighbour it read first.
 func holdInstanceLock(ctx context.Context, rt *caRuntime, opts ...storage.InstanceLockOption) (enforced bool, err error) {
 	ul, err := rt.Store.AcquireInstanceLock(ctx, opts...)
 	if err != nil {

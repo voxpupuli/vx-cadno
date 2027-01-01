@@ -40,6 +40,7 @@ import (
 
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // writeChainFile writes blobs to a temp file and returns its path.
@@ -148,6 +149,7 @@ var _ = Describe("crl_chain.file", func() {
 		store = storage.New(GinkgoT().TempDir())
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		upstream, upsCRL = upstreamCA("Upstream Root CA")
@@ -723,6 +725,7 @@ var _ = Describe("crl_chain.file: absent versus empty", func() {
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		upstream, upsCRL = upstreamCA("Upstream Root CA")
@@ -835,6 +838,7 @@ var _ = Describe("crl_chain.file: what makes a CRL acceptable", func() {
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 		upstream, upsKey, upsCRL = upstreamCAWithKey("Upstream Root CA")
 	})
@@ -1161,6 +1165,7 @@ var _ = Describe("crl_chain.file: size and duplicates", func() {
 		store = storage.New(GinkgoT().TempDir())
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 		upstream, upsKey, upsCRL = upstreamCAWithKey("Upstream Root CA")
 	})

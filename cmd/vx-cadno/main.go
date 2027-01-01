@@ -112,9 +112,9 @@ const levelTrace = slog.Level(-8)
 // go_* and process_* series (metrics.RoleLabel). The first three are the
 // default process tree; roleSingleProcess is --single-process, where one process
 // both holds the key and serves the API, so neither child's name describes it.
-// The offline generate and rebuild-inventory-hmac report their own command
-// name instead; csr and import-ca-cert install no logger, so what they log goes
-// to stderr through Go's default logger with no role.
+// The offline generate, rebuild-inventory-hmac and export-root-key report their
+// own command name instead; csr and import-ca-cert install no logger, so what
+// they log goes to stderr through Go's default logger with no role.
 const (
 	roleLauncher      = "launcher"
 	roleSigner        = "signer"
@@ -1629,6 +1629,9 @@ func newRootCmd() *cobra.Command {
 			// NIST 800-53: SC-3 (Security Function Isolation)
 			if remoteSigner != nil {
 				myCA.ExternalSigner = remoteSigner
+				// Init does not read the root key behind an external signer.
+				// Whether the signer holds one is only known by asking it.
+				myCA.RootCRLReissuer = remoteRootCRLReissuer(remoteSigner.ReissueRootCRL)
 			} else if rt.KeyProvider != nil {
 				// Single-process mode (--single-process) with an OpenBao key
 				// provider: this is the one role, other than the isolated
@@ -2043,6 +2046,7 @@ func newRootCmd() *cobra.Command {
 	// the server" and cobra.NoArgs above still rejects stray arguments.
 	cmd.AddCommand(newCSRCmd())
 	cmd.AddCommand(newImportCACertCmd())
+	cmd.AddCommand(newExportRootKeyCmd())
 	cmd.AddCommand(newGenerateCmd())
 	cmd.AddCommand(newRebuildInventoryHMACCmd())
 
@@ -2266,28 +2270,30 @@ func runSignerMode(ctx context.Context, cfg *serverConfig, absCADir string,
 		"pid", os.Getpid(),
 	)
 
-	key, rt, err := initSignerKey(ctx, cfg)
+	key, rt, reissue, err := initSignerKey(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rt.Close() }()
 
 	slog.Info("Signer initialised, serving signing requests")
-	return signer.Serve(key, keyProviderCollectors(rt.KeyProvider)...)
+	return signer.Serve(key, reissue, keyProviderCollectors(rt.KeyProvider)...)
 }
 
-// initSignerKey runs CA initialisation and returns the key the signer serves,
-// having already released everything only initialisation needed.
+// initSignerKey runs CA initialisation and returns the key the signer serves
+// and the root CRL re-issue function, nil without a usable root key, having
+// already released everything only initialisation needed. The function holds
+// the root key and certificate in memory and never reads the store.
 //
 // Bootstrapping is why the signer opens a storage backend at all: it is the
 // process holding the CA key, so it is the process that has to write a new CA
 // out on first run. On every subsequent start the work is a load — the serial
 // index, the CRL cache and the certificate index are built and then never read
-// again, because the only RPCs this process answers are Sign(digest), which
-// needs a crypto.Signer and nothing else, and Metrics, which reads only the Go
-// runtime's own statistics. Left to the deferred Close in the caller,
-// the backend handle and its connection pool stayed open for the process
-// lifetime for no reader.
+// again, because the RPCs this process answers need none of it: Sign(digest)
+// needs a crypto.Signer, ReissueRootCRL what the re-issue function holds, and
+// Metrics reads only the Go runtime's own statistics. Left to the deferred
+// Close in the caller, the backend handle and its connection pool stayed open
+// for the process lifetime for no reader.
 //
 // What that costs is modest and worth stating honestly: the indexes are
 // single-digit MiB at a ten-thousand-certificate fleet. The connection pool is
@@ -2301,7 +2307,9 @@ func runSignerMode(ctx context.Context, cfg *serverConfig, absCADir string,
 // which is in the key-lifetime group and is deliberately still running. The
 // runtime rather than a bare closer so the split is assertable — see
 // caRuntime.CloseStore.
-func initSignerKey(ctx context.Context, cfg *serverConfig) (crypto.Signer, *caRuntime, error) {
+func initSignerKey(ctx context.Context, cfg *serverConfig) (
+	crypto.Signer, *caRuntime, signer.RootCRLReissueFunc, error,
+) {
 	// The signer role always holds the CA key, so it resolves its runtime with
 	// the key provider enabled.
 	//
@@ -2325,16 +2333,18 @@ func initSignerKey(ctx context.Context, cfg *serverConfig) (crypto.Signer, *caRu
 // way, and the deployment that breaks is the Transit one, on its first
 // signature, in production. A resolver that hangs a closer it can watch on the
 // key group makes the distinction observable without an OpenBao server.
-func initSignerKeyWith(ctx context.Context, cfg *serverConfig, resolve runtimeResolver) (crypto.Signer, *caRuntime, error) {
+func initSignerKeyWith(ctx context.Context, cfg *serverConfig, resolve runtimeResolver) (
+	crypto.Signer, *caRuntime, signer.RootCRLReissueFunc, error,
+) {
 	rt, err := resolve(ctx, cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	key, err := initCAForSigner(ctx, rt, cfg)
+	key, reissue, err := initCAForSigner(ctx, rt, cfg)
 	if err != nil {
 		_ = rt.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// Store-lifetime only. Init is the last reader of the backend in this
@@ -2371,10 +2381,11 @@ func initSignerKeyWith(ctx context.Context, cfg *serverConfig, resolve runtimeRe
 	slog.Debug("Released the signer's initialisation state",
 		"store_closed", closeErr == nil, "os_memory_release_requested", true)
 
-	return key, rt, nil
+	return key, rt, reissue, nil
 }
 
-// initCAForSigner builds the CA, initialises it, and returns only the key.
+// initCAForSigner builds the CA, initialises it, and returns only the key and
+// the root CRL re-issue function, neither of which holds a reference to the CA.
 //
 // A function rather than statements in its caller's frame, and deliberately not
 // for the reason it looks like: Go's collector works from liveness rather than
@@ -2384,19 +2395,21 @@ func initSignerKeyWith(ctx context.Context, cfg *serverConfig, resolve runtimeRe
 // index, the OCSP cache and the CRL cache built during Init, and in a function
 // that goes on to serve for the process lifetime a single added line mentioning
 // it would keep all of that resident with nothing to report it.
-func initCAForSigner(ctx context.Context, rt *caRuntime, cfg *serverConfig) (crypto.Signer, error) {
+func initCAForSigner(ctx context.Context, rt *caRuntime, cfg *serverConfig) (
+	crypto.Signer, signer.RootCRLReissueFunc, error,
+) {
 	// Full CA initialization: handles bootstrap on first run, loads existing
 	// CA on subsequent runs. This writes ca_crt.pem, CRL, inventory, etc.
 	myCA := ca.New(rt.Store, ca.AutosignConfig{}, cfg.Hostname)
 	if err := applyCAConfig(myCA, cfg); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	myCA.KeyProvider = rt.KeyProvider
 
 	if err := myCA.Init(ctx); err != nil {
-		return nil, fmt.Errorf("signer initialisation failed: %w", err)
+		return nil, nil, fmt.Errorf("signer initialisation failed: %w", err)
 	}
-	return myCA.CAKey, nil
+	return myCA.CAKey, signerRootCRLReissueFunc(myCA.RootCRLReissuer), nil
 }
 
 // warnDuplicateCertsWithAutosign logs the consequence of combining

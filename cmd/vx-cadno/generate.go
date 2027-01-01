@@ -231,6 +231,7 @@ before a server exists.`,
 			}
 			myCA.KeyProvider = rt.KeyProvider
 			myCA.NoBootstrap = true
+			myCA.NoRootCRLMaintenance = true
 
 			if err := assertCAUsable(ctx, myCA, rt.Store, cfg); err != nil {
 				return err
@@ -690,13 +691,14 @@ func describeIssued(result *ca.GenerateResult) (string, time.Time, error) {
 // subcommand, so what it records lands where the server's own records do rather
 // than only in the terminal that ran it, and returns a closer.
 //
-// Two callers with two different record-keeping obligations. generate mints a
+// Three callers with different record-keeping obligations. generate mints a
 // certificate, and for a --pp-cli-auth mint the authorisation-grant line
 // internal/ca emits says an administrator credential was created;
 // rebuild-inventory-hmac re-asserts inventory integrity, and its re-assertion
-// records are the only lasting evidence that a CA's baseline was reset. Both
-// are asked about after the fact, and neither is answerable from a terminal
-// that has closed.
+// records are the only lasting evidence that a CA's baseline was reset;
+// export-root-key copies the root key out of the store or deletes it from
+// there. Each is asked about after the fact, and none is answerable from a
+// terminal that has closed.
 //
 // Two departures from how the root command uses setupLogger, both deliberate.
 //

@@ -51,6 +51,7 @@ func sharedStorageBackend(name string) (bool, storage.BackendKind) {
 // from the thing it is asserting about.
 const (
 	jobCRLRefresh      = "crl-refresh"
+	jobRootCRLRefresh  = "root-crl-refresh"
 	jobCRLSync         = "crl-sync"
 	jobOCSPIndexSync   = "ocsp-index-sync"
 	jobInventoryVerify = "inventory-verify"
@@ -97,6 +98,12 @@ func backgroundJobs(cfg *serverConfig, myCA *ca.CA) []backgroundJob {
 		interval := cfg.crlRefreshInterval()
 		jobs = append(jobs, backgroundJob{jobCRLRefresh, func(ctx context.Context) {
 			runCRLRefresher(ctx, myCA, interval, refreshBefore)
+		}})
+		// The root certificate's CRL, on the same interval and under the same
+		// switch. Its refresh window is fixed, so crl_refresh_before_sec does
+		// not apply to it.
+		jobs = append(jobs, backgroundJob{jobRootCRLRefresh, func(ctx context.Context) {
+			runRootCRLRefresher(ctx, myCA, interval)
 		}})
 	} else {
 		slog.Info("CRL auto-refresh disabled by configuration")

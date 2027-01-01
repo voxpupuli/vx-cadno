@@ -27,7 +27,12 @@ alerting rules for the vx-cadno exporter. It alerts on:
 - the **CRL** approaching its `NextUpdate` (warning) or having lapsed
   (critical). This covers **the CA certificate's own CRL only**: block 0 of the
   stored blob, which the background refresher keeps fresh regardless. Ancestor
-  CRLs are covered separately, by the upstream-CRL rules below;
+  CRLs are covered separately, by the upstream-CRL rules below. The root
+  certificate's CRL is one of them: while vx-cadno maintains it, it is re-issued
+  with a year of its five left and `VxCadnoUpstreamCRLExpiringSoon` stays quiet
+  at the default fraction; once the root key is offline, or a `crl_chain` source
+  is set, the alert fires at the configured fraction, which is the cue to
+  [re-sign it](../docs/ca-key-security.md#re-signing-the-root-certificates-crl);
 - **Upstream CRLs** in a published chain nearing or past their `NextUpdate`, and
   the five ways that chain goes wrong, each with its own remedy:
   - a
@@ -103,9 +108,9 @@ alerting rules for the vx-cadno exporter. It alerts on:
   them apart by log line (see [metrics](../docs/metrics.md)):
   - on filesystem and SQLite, a revocation that merely queued too long for its
     subject's lock;
-  - a CRL refresh, `crl_chain.file` refresh, `crl_chain.urls` merge or cleanup
-    step that stood aside for foreground CRL work for its whole step budget
-    (logged with `behind a priority caller`).
+  - a CRL refresh, root CRL refresh, `crl_chain.file` refresh, `crl_chain.urls`
+    merge or cleanup step that stood aside for foreground CRL work for its whole
+    step budget (logged with `behind a priority caller`).
 
   The alert fires on two failures within three hours, not one. A backend restart that
   catches a single amendment stays silent. A CRL that stays unreadable, or whose
@@ -314,7 +319,7 @@ jsonnet -J vendor -m . mixin.jsonnet
 | `caExpiryWarningSeconds` | 30 days | CA certificate expiry warning threshold. |
 | `caExpiryCriticalSeconds` | 7 days | CA certificate expiry critical threshold. |
 | `crlExpiryWarningSeconds` | 3 days | CRL `NextUpdate` warning threshold. **Keep it below a third of `crl_validity_days`, or below `crl_refresh_before_sec` if that is set**, or the alert can fire on a healthy CRL before vx-cadno is due to re-sign it. At 3 days, that affects a `crl_validity_days` of 9 or less. |
-| `upstreamCRLExpiryWarningFraction` | `0.1` | `VxCadnoUpstreamCRLExpiringSoon` fires once less than this fraction of an upstream CRL's own lifetime (`nextUpdate` − `thisUpdate`) remains. **Keep it below what each upstream has left when it re-signs**, or the alert fires before every re-sign: OpenBao and Vault with `auto_rebuild` leave a sixth of a 72-hour CRL, and a parent that re-signs a 30-day CRL weekly leaves three quarters. One that re-signs only inside a short overlap before `nextUpdate` leaves less. Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours) leaves at most 1/11. The alert therefore fires for hours before each re-sign of a weekly CRL and for days before each re-sign of a monthly one. Lengthen that CA's CRL overlap period, or set this below overlap ÷ (publication period + overlap). |
+| `upstreamCRLExpiryWarningFraction` | `0.1` | `VxCadnoUpstreamCRLExpiringSoon` fires once less than this fraction of an upstream CRL's own lifetime (`nextUpdate` − `thisUpdate`) remains. **Keep it below what each upstream has left when it re-signs**, or the alert fires before every re-sign: OpenBao and Vault with `auto_rebuild` leave a sixth of a 72-hour CRL, and a parent that re-signs a 30-day CRL weekly leaves three quarters. One that re-signs only inside a short overlap before `nextUpdate` leaves less. Active Directory Certificate Services at its default overlap (a tenth of the publication period, at most 12 hours) leaves at most 1/11. The alert therefore fires for hours before each re-sign of a weekly CRL and for days before each re-sign of a monthly one. Lengthen that CA's CRL overlap period, or set this below overlap ÷ (publication period + overlap). Keep it below a fifth in any case while vx-cadno maintains the root certificate's CRL: it re-issues that one with a year of its five left, so at `0.2` or more the alert fires for a CRL that needs nobody. |
 | `upstreamCRLExpiryWarningSeconds` | `0` (off) | An absolute floor on that warning: it fires once less than the larger of the fraction's window and this remains. Set it where a person has to act on the warning: with `crl_chain.file` or an imported chain, this alert is the only sign that the refresh has stopped, and a tenth of a 30-day CRL is three days. Also set it where an upstream's CRL lives 10 hours or less, since a tenth of that does not outlast `expiryFor`. It applies to every issuer, so a floor above a short-lived upstream's re-sign margin fires permanently for it. It is also the whole threshold where the lifetime cannot be worked out: an issuer with no `vx_cadno_crl_chain_this_update_timestamp_seconds` series beside it, or a CRL whose `thisUpdate` is not before its `nextUpdate`. |
 | `crlChainWindow` | `2h` | Window over which chain-refresh failures, discards, regressions and removals are counted (fetch failures have their own, below). Twice the default `crl_chain.refresh_interval_sec`, so that two increments are always in range: at exactly one interval a single unchanging fault fires, resolves and re-fires forever, because the older sample ages out before the next increment lands. Keep it at twice the interval if you change that setting. |
 | `crlChainFor` | `15m` | `for:` debounce for the upstream-chain and upstream-fetch alerts. |

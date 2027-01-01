@@ -36,6 +36,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/certstore/certconfig"
 	"github.com/voxpupuli/vx-cadno/internal/fileexport"
 	"github.com/voxpupuli/vx-cadno/internal/fileexport/fileexportconfig"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 var _ = Describe("checkFileExport", func() {
@@ -85,6 +86,13 @@ var _ = Describe("checkFileExport", func() {
 		cfg.CACertFile = filepath.Join(out, "ca_crt.pem")
 		withTarget(cfg.CACertFile)
 		Expect(checkFileExport(cfg, cadir, "")).To(MatchError(ContainSubstring("is ca_cert_file")))
+	})
+
+	It("refuses a target over the root key beside ca_key_file", func() {
+		cfg.CAKeyFile = filepath.Join(out, "ca_key.pem")
+		withTarget(filepath.Join(out, storage.RootKeyFileName))
+		Expect(checkFileExport(cfg, cadir, "")).To(MatchError(
+			ContainSubstring("is the root key beside ca_key_file")))
 	})
 
 	It("refuses a target over the config file the server was started with", func() {

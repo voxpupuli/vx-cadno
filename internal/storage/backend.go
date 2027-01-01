@@ -68,6 +68,7 @@ const (
 	KeyCACert        = "ca_cert"
 	KeyCAPubKey      = "ca_pubkey"
 	KeyCAKey         = "ca_key"
+	KeyCARootKey     = "root_key"
 	KeyCRL           = "crl"
 	KeySerial        = "serial"
 	KeyInventory     = "inventory"
@@ -80,6 +81,14 @@ const (
 	// every subject that has renewed recently, which is not something a
 	// world-readable cadir should volunteer.
 	KeySuperseded = "superseded"
+
+	// RootKeyFileName is the root key's file name, both in a filesystem cadir
+	// and beside a ca_key_file. It is not OpenVox Server's root_key.pem, which
+	// earlier releases ignored: a file of that name, in a migrated cadir or named
+	// by a setting, has to stay ignored or accepted as it was. Nor does it end in
+	// _key.pem, as every generated key does (PrivateKeyPath), because ca_key_file
+	// may be in the directory that holds those.
+	RootKeyFileName = "vx-cadno-root-key.pem"
 
 	csrPrefix  = "csr/"
 	certPrefix = "cert/"

@@ -206,14 +206,15 @@ func encodeCRLChain(crls []*x509.RevocationList) []byte {
 // unrecoverable while keeping one costs a wasted block at worst.
 //
 // storedBlob is the stored chain -- the blob readStoredCRL already read, or,
-// from the crl_chain.urls merge, that chain with the round's ancestors already
-// merged in -- and never a fresh fetch. The no-file path publishes whatever
-// ancestors it carries, which is what lets the merge write through here. It used
-// to fetch its own copy, which cost a second backend round trip inside the
-// cluster CRL lock and, worse, could disagree with the first: the number and
-// entries being carried forward came from one read and the ancestors from
-// another. A nil blob means there was no previous read at all, which no caller
-// does today — bootstrap and import write through Storage.UpdateCRL directly.
+// from the crl_chain.urls merge and the root CRL publication, that chain with
+// the new ancestor CRLs already in it -- and never a fresh fetch. The no-file
+// path publishes whatever ancestors it carries, which is what lets the merge
+// write through here. It used to fetch its own copy, which cost a second
+// backend round trip inside the cluster CRL lock and, worse, could disagree
+// with the first: the number and entries being carried forward came from one
+// read and the ancestors from another. A nil blob means there was no previous
+// read at all, which no caller does today — bootstrap and import write through
+// Storage.UpdateCRL directly.
 //
 // c.mu must be held by the caller.
 func (c *CA) crlChainLocked(ctx context.Context, ourCRL *x509.RevocationList, storedBlob []byte) ([]byte, error) {

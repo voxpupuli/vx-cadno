@@ -25,6 +25,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -37,13 +38,16 @@ import (
 // reentrantInitBackend wraps a filesystem backend over an already-bootstrapped
 // store so CA.Init's two seeding shapes can be driven and counted.
 //
-// It does two things. It can refuse the *first* read of the CA certificate,
+// It does three things. It can refuse the *first* read of the CA certificate,
 // which is exactly Init's fast-path load — Init reads the key first and the
 // certificate second, and nothing before it touches ca_cert — so the load taken
 // again a few lines later under the bootstrap lock sees the real store and
 // succeeds. That is the interleaving the slow path exists for: a peer finished
 // bootstrapping between this replica's two loads. And it counts bootstrap
-// acquisitions, tracking how many are held at once.
+// acquisitions, tracking how many are held at once. And it records what tells
+// the two paths apart: whether that first read succeeded with the bootstrap lock
+// unheld, and whether the CA key was read with it held, as only the slow path's
+// own load does.
 //
 // The concrete *storage.FilesystemBackend is embedded rather than the
 // storage.Backend interface, and deliberately: embedding the interface would
@@ -61,16 +65,24 @@ type reentrantInitBackend struct {
 	mu        sync.Mutex
 	certReads int
 	refused   bool
+	fastLoad  bool
+	slowLoad  bool
 	acquires  int
 	held      int
 	maxHeld   int
 }
 
 func (b *reentrantInitBackend) Get(ctx context.Context, key string) ([]byte, error) {
+	if key == storage.KeyCAKey {
+		b.mu.Lock()
+		b.slowLoad = b.slowLoad || b.held > 0
+		b.mu.Unlock()
+	}
 	if key == storage.KeyCACert {
 		b.mu.Lock()
 		b.certReads++
-		refuse := b.refuseFirstCertRead && b.certReads == 1
+		first, unheld := b.certReads == 1, b.held == 0
+		refuse := b.refuseFirstCertRead && first
 		if refuse {
 			b.refused = true
 		}
@@ -78,6 +90,13 @@ func (b *reentrantInitBackend) Get(ctx context.Context, key string) ([]byte, err
 		if refuse {
 			return nil, &fs.PathError{Op: "get", Path: storage.KeyCACert, Err: fs.ErrNotExist}
 		}
+		data, err := b.FilesystemBackend.Get(ctx, key)
+		if first && unheld && err == nil {
+			b.mu.Lock()
+			b.fastLoad = true
+			b.mu.Unlock()
+		}
+		return data, err
 	}
 	return b.FilesystemBackend.Get(ctx, key)
 }
@@ -118,6 +137,14 @@ func (b *reentrantInitBackend) snapshot() (certReads int, refused bool, acquires
 	return b.certReads, b.refused, b.acquires, b.maxHeld
 }
 
+// loads reports whether the first read of the CA certificate succeeded with the
+// bootstrap lock unheld, and whether the CA key was read with it held.
+func (b *reentrantInitBackend) loads() (fast, slow bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.fastLoad, b.slowLoad
+}
+
 type countedUnlocker struct {
 	storage.Unlocker
 	b *reentrantInitBackend
@@ -152,11 +179,11 @@ var _ = Describe("CA.Init and the bootstrap lock", func() {
 
 	// seedStoreWithoutCRL bootstraps a real CA into dir and then removes the
 	// CRL, leaving the on-disk state this whole file is about: a certificate
-	// and key that load cleanly with no CRL beside them. A replica killed
-	// between bootstrapCA's certificate write and its CRL write leaves it, and
-	// so does a cert+key overlay mounted over an otherwise-empty backend.
+	// and key that load cleanly with no CRL beside them. An earlier release's
+	// bootstrap, killed between its certificate write and its CRL write, left
+	// it, and a cert+key overlay mounted over an otherwise-empty backend does.
 	seedStoreWithoutCRL := func(ctx context.Context, dir string) {
-		store := storage.NewWithBackend(storage.NewFilesystemBackend(dir), dir)
+		store := storage.NewWithBackend(storage.NewFilesystemBackend(dir), filepath.Join(dir, "private"))
 		Expect(newCA(store).Init(ctx)).To(Succeed())
 		Expect(store.Backend().Delete(ctx, storage.KeyCRL)).To(Succeed())
 
@@ -265,10 +292,13 @@ var _ = Describe("CA.Init and the bootstrap lock", func() {
 
 		Expect(replica.Init(ctx)).To(Succeed())
 
-		certReads, refused, acquires, maxHeld := be.snapshot()
+		_, refused, acquires, maxHeld := be.snapshot()
 		Expect(refused).To(BeFalse(), "this spec must drive the fast path; the fixture refused a read")
-		Expect(certReads).To(Equal(1),
-			"the CA certificate was read %d times; Init did not take the fast path", certReads)
+		fast, slow := be.loads()
+		Expect(fast).To(BeTrue(),
+			"the CA certificate was not first loaded with the %q lock unheld", lockNameBootstrap)
+		Expect(slow).To(BeFalse(),
+			"the CA key was loaded with the %q lock held, so Init went on to the slow path", lockNameBootstrap)
 		Expect(acquires).To(Equal(1),
 			"the fast path made %d %q acquisition(s); seeding without it lets two replicas race to seed",
 			acquires, lockNameBootstrap)

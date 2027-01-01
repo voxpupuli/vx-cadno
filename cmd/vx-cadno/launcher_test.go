@@ -78,6 +78,10 @@ const handshakeTimeoutEnv = "VX_CADNO_TEST_HANDSHAKE_TIMEOUT"
 // of its own -- each of which would re-exec this test binary in turn.
 const launcherStartedEnv = "VX_CADNO_TEST_LAUNCHER_STARTED"
 
+// reissuedPrefix is what the signer child's re-issue function puts before the
+// CRL it was given, so an answer carrying it came from that function.
+const reissuedPrefix = "re-issued from: "
+
 func TestMain(m *testing.M) {
 	if role := os.Getenv(pskChildEnv); role != "" {
 		os.Exit(runPSKChild(role))
@@ -97,7 +101,10 @@ func runPSKChild(role string) int {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		if err := signer.Serve(key); err != nil {
+		reissue := func(current []byte) ([]byte, error) {
+			return append([]byte(reissuedPrefix), current...), nil
+		}
+		if err := signer.Serve(key, reissue); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -120,6 +127,16 @@ func runPSKChild(role string) int {
 			return 1
 		}
 		fmt.Println("SIGN-OK")
+		crl, err := rs.ReissueRootCRL(context.Background(), []byte("fd-contract"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if string(crl) != reissuedPrefix+"fd-contract" {
+			fmt.Fprintf(os.Stderr, "unexpected re-issued CRL %q\n", crl)
+			return 1
+		}
+		fmt.Println("REISSUE-OK")
 		return 0
 	case "frontend-bounded":
 		// The frontend's wait for the signer with the bound the server gives it,
@@ -253,7 +270,8 @@ func pskChildCmd(ctx context.Context, role string, extraFiles []*os.File, out *b
 var _ = Describe("launcher fd contract", func() {
 	// verifies the full cross-process contract end to end: two real child
 	// processes recover the socketpair from fd 3 and the PSK from the fd 4
-	// pipe, complete the mutual handshake, and service a signing RPC.
+	// pipe, complete the mutual handshake, and service a signing RPC and a root
+	// CRL re-issue.
 	It("delivers the socketpair on fd 3 and the PSK pipe on fd 4", func() {
 		psk := make([]byte, 32)
 		_, err := rand.Read(psk)
@@ -294,6 +312,8 @@ var _ = Describe("launcher fd contract", func() {
 		Expect(frontendCmd.Wait()).To(Succeed(), "frontend child failed: %s", frontendOut.String())
 		Expect(frontendOut.String()).To(ContainSubstring("SIGN-OK"),
 			"frontend should obtain a signature over the socketpair")
+		Expect(frontendOut.String()).To(ContainSubstring("REISSUE-OK"),
+			"the function given to Serve should answer the re-issue")
 		Expect(signerCmd.Wait()).To(Succeed(), "signer child failed: %s", signerOut.String())
 	})
 

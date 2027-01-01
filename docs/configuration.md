@@ -11,7 +11,8 @@ against this configuration:
   `ca_key_provider`;
 - `generate`, for minting a certificate with no running server;
 - `rebuild-inventory-hmac`, for re-asserting inventory integrity when vx-cadno
-  will not start.
+  will not start;
+- `export-root-key`, for taking the root key offline.
 
 ## A minimal configuration
 
@@ -29,8 +30,9 @@ serving_cert:
       key: /etc/vx-cadno/tls/serving_key.pem
 ```
 
-vx-cadno creates the CA certificate and key in `cadir` if there are none, and
-issues and renews its own serving certificate. The packages and container images
+vx-cadno creates the CA certificate and key in `cadir` if there are none, with a
+[root certificate](ca-key-security.md#the-root-certificate-and-its-key) above
+it, and issues and renews its own serving certificate. The packages and container images
 ship a working configuration already. Everything else has a default.
 
 The user vx-cadno runs as must be able to create files in the directory that
@@ -265,7 +267,8 @@ ca_subject_country: ""
 ca_subject_locality: ""
 ca_subject_province: ""
 # Validity and path length.
-# ca_* apply only when bootstrapping a new CA.
+# ca_* apply only when bootstrapping a new CA. Which ca_* settings reach the root
+# certificate too: see "The root certificate and its key" in ca-key-security.md.
 # leaf_validity_days and crl_validity_days apply on every signing / revocation operation.
 ca_path_length: -1    # -1 = unconstrained, 0 = leaf certs only, N = N levels of intermediates
 ca_validity_days: 0   # 0 = built-in default (~5 years); positive integer overrides
@@ -285,7 +288,8 @@ rate_limit_ipv6_prefix_length: 128  # IPv6 bits counted as one client by both li
 ca_signing_concurrency: -1     # -1/unset = max(4, GOMAXPROCS); 0 = unbounded
 # Background CRL refresh keeps the CRL's NextUpdate from lapsing in quiet periods.
 # Safe to run on every replica (serialised on the shared CRL lock).
-disable_crl_refresh: false     # true = never auto-refresh the CRL
+# It also re-issues the root certificate's CRL while the root key is stored.
+disable_crl_refresh: false     # true = never auto-refresh either CRL
 # Raising crl_refresh_interval_sec? Widen the alerting mixin's crlUpdateWindow too.
 crl_refresh_interval_sec: 0    # how often to check; 0 = built-in default (1h)
 crl_refresh_before_sec: 0      # re-sign when remaining validity < this; 0 = crl_validity/3 (OpenVox Server: 30 days)
@@ -968,6 +972,12 @@ bundle therefore has to hold every ancestor whose CRL you publish. It is also wh
 every agent trusts, so read [the bundle note in the operator CLI
 guide](operator-cli.md#offline-subcommands-on-the-server-binary) before adding
 an ancestor to it.
+
+**With either source set, vx-cadno no longer re-issues the root certificate's
+CRL**, even while the [root
+key](ca-key-security.md#the-root-certificate-and-its-key) is stored. The source
+must supply that CRL and keep it current. A `file` that leaves it out drops it
+from the published chain, and so can an authoritative `urls` round.
 
 ### Fetching upstream CRLs
 
@@ -2512,7 +2522,7 @@ of:
 | Setting | What is reserved |
 | --- | --- |
 | `cadir` | the whole tree: the CA key and certificate, the CRL, and the filesystem and SQLite backends' state |
-| `ca_cert_file`, `ca_key_file` | the CA certificate and private key, wherever a local-file override puts them |
+| `ca_cert_file`, `ca_key_file` | the CA certificate and private key, wherever a local-file override puts them. With `ca_key_file`, also `vx-cadno-root-key.pem` in the same directory, where the root key is kept |
 | `tls_cert`, `tls_key` | the pair vx-cadno presents on its own listener |
 | `serving_cert.store.files.cert`, `.key` | the pair vx-cadno issues for its own listener, when it self-provisions into files. Reserved only while `serving_cert` uses a file store. Its `ca` chain file is deliberately **not** reserved, for the same reason two managed entries may share one: every entry writes the same chain from the same source and none reads it back, so a shared chain file is the ordinary shared-host layout. Sharing it with a `managed_certs` entry's own `ca` is allowed; pointing it at that entry's `cert` or `key` is refused at startup, because the chain would overwrite the component's material on every issuance |
 | `ca_key_passphrase_file` | what unlocks the CA key |
@@ -3866,7 +3876,7 @@ a `role` attribute naming the process that wrote it:
 | `signer` | the isolated child that holds the CA key |
 | `frontend` | the child that serves the API |
 | `single-process` | the one process `--single-process` runs instead of all three |
-| `generate`, `rebuild-inventory-hmac` | those offline commands, whose records go to the server's `logfile` when it exists |
+| `generate`, `rebuild-inventory-hmac`, `export-root-key` | those offline commands, whose records go to the server's `logfile` when it exists |
 
 ```text
 time=2026-11-17T10:00:00.000Z level=INFO msg="Signer process ready" role=signer pid=4122
@@ -3983,7 +3993,7 @@ log record, whatever it says.
 | --- | --- | --- | --- |
 | `certificate.auth_grant_issued` | `generate`, `frontend`, `single-process` | `subject`; `grant`, such as `pp_cli_auth=true`; and on a renewal, `renewal`: `same key` or `re-key` | A certificate was issued carrying a Puppet authorisation extension: a vx-cadno administrator credential minted by [`vx-cadno generate --pp-cli-auth`](operator-cli.md#administrator-credentials), or one a renewal carried forward. One record per grant. It is also written when the certificate was signed and recorded in the inventory but could not be stored. The command or request then fails, nobody receives the certificate, and the error, in the command's output or in the log, names its serial, which can be revoked |
 | `certificate.revoked` | `frontend`, `single-process` | `client` (`client.cn` and `client.domain`); `client_ip`; `request`: `revoke` or `clean`; and `count` | An API request to revoke or clean took at least one certificate out of service. One record per request, written when the request finishes, with [two exceptions](#revocations-without-an-audit-event). A renewal that revokes the certificate it replaces writes none. `count` is how many certificates the request revoked, and can be non-zero for a request that then failed. The [`revoke` counter](metrics.md#revocation-and-cleaning) counts nodes, so it rises by less when a node held several. `request` is what the client asked for, so a clean that revoked is `clean` here and `operation="revoke"` in that counter. It names no certificate: the [`Certificate revoked` or `Certificate revoked by serial` records](#records-of-issuance-and-changes) do, but nothing links them to this one: they can be matched with certainty only if no other revocation overlapped on that replica |
-| `signer.request_refused` | `signer` | `error` | The isolated signer refused to sign a request for a signature vx-cadno never makes. The frontend never builds one, so it means a frontend that is broken or no longer ours: see [process isolation](ca-key-security.md#process-isolation) |
+| `signer.request_refused` | `signer` | `error` | The isolated signer refused a request: to sign something vx-cadno never signs, or to re-issue a root certificate CRL that is empty, over 4 MiB, unreadable or signed by no root certificate in the bundle. It means a frontend that is broken or no longer ours, or, for a refused re-issue, that the signer was started before the current bundle was installed, which a restart ends: see [process isolation](ca-key-security.md#process-isolation) |
 
 ```text
 time=2026-11-17T10:00:00.000Z level=WARN msg="Issued certificate carrying a Puppet authorisation extension" role=generate event=certificate.auth_grant_issued subject=openvox-admin grant="pp_cli_auth=true"

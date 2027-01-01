@@ -672,7 +672,7 @@ func (c *CA) RefreshCRLChainFile(ctx context.Context) (bool, error) {
 		// not take, a bundle it could not parse, a published chain it could not
 		// read -- stopped the CRL being amended, which is what crlUpdateFailures
 		// means and what its own field comment already claims to cover ("any of
-		// the eight paths that write one", this among them).
+		// the nine paths that write one", this among them).
 		//
 		// Without this they were counted by nothing at all: moving
 		// crlChainFailures to the chokepoint correctly stopped it absorbing them,

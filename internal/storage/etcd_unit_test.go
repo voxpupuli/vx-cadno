@@ -98,6 +98,7 @@ var _ = Describe("EtcdPhysicalKey", func() {
 		},
 		Entry(nil, KeyCACert, "/puppet-ca/ca/cert", false),
 		Entry(nil, KeyCAKey, "/puppet-ca/ca/key", false),
+		Entry(nil, KeyCARootKey, "/puppet-ca/ca/root_key", false),
 		Entry(nil, KeyCAPubKey, "/puppet-ca/ca/pubkey", false),
 		Entry(nil, KeyCRL, "/puppet-ca/ca/crl", false),
 		Entry(nil, KeySerial, "/puppet-ca/serial", false),

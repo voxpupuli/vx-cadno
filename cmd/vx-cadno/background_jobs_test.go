@@ -39,11 +39,11 @@ func jobNames(cfg *serverConfig) []string {
 var _ = Describe("backgroundJobs", func() {
 	// The default backend is filesystem, so the default job set deliberately
 	// does not include the OCSP index sync; the table below owns that decision.
-	It("runs CRL refresh, CRL sync, inventory verification and the superseded sweep by default, and cleanup only on request", func() {
+	It("runs CRL and root CRL refresh, CRL sync, inventory verification and the superseded sweep by default, and cleanup only on request", func() {
 		Expect(jobNames(&serverConfig{})).
-			To(ConsistOf(jobCRLRefresh, jobCRLSync, jobInventoryVerify, jobSupersededSweep))
+			To(ConsistOf(jobCRLRefresh, jobRootCRLRefresh, jobCRLSync, jobInventoryVerify, jobSupersededSweep))
 		Expect(jobNames(&serverConfig{EnableExpiredCertCleanup: true})).
-			To(ConsistOf(jobCRLRefresh, jobCRLSync, jobInventoryVerify, jobSupersededSweep, jobCertCleanup))
+			To(ConsistOf(jobCRLRefresh, jobRootCRLRefresh, jobCRLSync, jobInventoryVerify, jobSupersededSweep, jobCertCleanup))
 	})
 
 	// The periodic tamper check. It used to ride on the OCSP index sync, which

@@ -100,6 +100,21 @@ type CA struct {
 	// intermediate CAs. Ignored when a CA already exists on disk.
 	CAPathLength int
 
+	// RootKeyOut, when set, makes a bootstrap write the root key to this file
+	// instead of the store: created anew at 0600, never over an existing file,
+	// and as PKCS#8. A bootstrap refuses it without exactly one of
+	// RootKeyOutPassphrase and RootKeyOutUnencrypted. EncryptCAKey does not
+	// apply to it. Ignored when a CA already exists, and with a KeyProvider,
+	// which bootstraps no root.
+	RootKeyOut string
+
+	// RootKeyOutPassphrase encrypts the RootKeyOut file. It is that file's own,
+	// apart from KeyPassphrase.
+	RootKeyOutPassphrase []byte
+
+	// RootKeyOutUnencrypted leaves the RootKeyOut file in plaintext.
+	RootKeyOutUnencrypted bool
+
 	// CAValidityDays overrides the default CA certificate lifetime when
 	// bootstrapping a new CA. Zero uses the built-in default (~5 years).
 	// Ignored when a CA already exists on disk.
@@ -215,6 +230,17 @@ type CA struct {
 	// has to check before calling Init, not rely on this.
 	NoBootstrap bool
 
+	// NoRootCRLMaintenance says this process never re-issues the root
+	// certificate's CRL, as an offline command does not, so Init neither reads
+	// the root key for that nor says anything about it. Seeding a missing CRL
+	// still reads the key, to publish the root's CRL with it.
+	NoRootCRLMaintenance bool
+
+	// rootKeyCert is the root certificate of the root key behind the
+	// RootCRLReissuer that Init set, and nil where Init set none. Written by
+	// Init only.
+	rootKeyCert *x509.Certificate
+
 	// RevokeOnAutoRenew, when true (the default), revokes the certificate
 	// being replaced by a same-key renewal -- AutoRenew (the empty-body
 	// /certificate_renewal path), and RenewStored when it is given no CSR --
@@ -307,6 +333,14 @@ type CA struct {
 	// ExternalSigner, which is used by the frontend instead. See
 	// keyprovider.go.
 	KeyProvider KeyProvider
+
+	// RootCRLReissuer returns the root certificate's CRL, given as DER in
+	// currentDER, signed afresh with the next number. An error wrapping
+	// ErrNoUsableRootKey means there is no root key to sign with. Init sets it
+	// when the stored root key is usable and it is nil; under ExternalSigner
+	// the caller sets it, to a call to the signer. It is never called with a
+	// lock held. See rootcrl.go.
+	RootCRLReissuer func(ctx context.Context, currentDER []byte) ([]byte, error)
 
 	// SigningConcurrency caps how many CA-key signatures may be in flight at
 	// once, across issuance, CRL re-signing and the OCSP responder together.
@@ -408,16 +442,17 @@ type CA struct {
 	inventoryVerifyReadErrors atomic.Uint64
 
 	// crlUpdateFailures counts failures to amend the CRL: a CRL that could not
-	// be re-signed, written or read, on any of the eight paths that write one
+	// be re-signed, written or read, on any of the nine paths that write one
 	// (revoke by subject, revoke by serial, cleanup, reissue, the background
-	// refresh, the superseded sweep, the crl_chain.file refresh and the
-	// crl_chain.urls merge) — the read half centrally, in readStoredCRL, which
-	// every path that re-signs reaches, and which is what makes this cover all
-	// eight — plus, on the merge and the crl_chain.file paths, a CA bundle that
-	// cannot be read or a published chain that cannot be decoded, and on the
-	// revoke paths only, a bad serial, an inventory entry Clean could not add or
-	// a failed inventory read while resolving the subject's serial. That last
-	// one is how a revocation which
+	// refresh, the superseded sweep, the crl_chain.file refresh, the
+	// crl_chain.urls merge and the root CRL re-issue) — the read half
+	// centrally, in readStoredCRL, which every path that re-signs reaches, and
+	// which is what makes this cover all nine — plus, on the merge,
+	// crl_chain.file and root CRL re-issue paths, a CA bundle that cannot be
+	// read and a published chain that cannot be decoded, and on the
+	// revoke paths only, a bad serial,
+	// an inventory entry Clean could not add or a failed inventory read while
+	// resolving the subject's serial. That last one is how a revocation which
 	// merely queued past LockTimeout lands here on the single-node backends,
 	// where the spent deadline is not spotted until the read; one refused at a
 	// lock acquisition fails earlier and is not counted — every backend's
@@ -634,6 +669,15 @@ type CA struct {
 	// the key a second time, inside the bootstrap lock, when its first attempt
 	// fails for want of a certificate.
 	plaintextKeyWarning sync.Once
+
+	// plaintextRootKeyWarning does the same for matchRootKey's warning about a
+	// plaintext root key, which a start reads more than once.
+	plaintextRootKeyWarning sync.Once
+
+	// rootCRLStandDown and rootCRLMissing keep RefreshRootCRLIfDue, which runs
+	// on a timer, from repeating what it found.
+	rootCRLStandDown sync.Once
+	rootCRLMissing   sync.Once
 }
 
 func New(s *storage.StorageService, autosignCfg AutosignConfig, hostname string) *CA {

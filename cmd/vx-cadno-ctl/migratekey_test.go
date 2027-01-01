@@ -177,6 +177,24 @@ var _ = Describe("migrate command CA key encryption", func() {
 		Expect(err).To(MatchError(ContainSubstring(planted)))
 	})
 
+	// OpenVox Server leaves its root key there, unencrypted or not, and earlier
+	// releases neither read nor copied it.
+	It("leaves alone a root_key.pem in the source cadir that it could not read", func() {
+		seedSource(false)
+		fsConfig(srcCfg, srcDir)
+		fsConfig(dstCfg, dstDir)
+		left := filepath.Join(srcDir, "root_key.pem")
+		writeFile(left, "not a key")
+
+		_, err := migrate()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(filepath.Join(dstDir, "ca_crt.pem")).To(BeARegularFile())
+		Expect(filepath.Join(dstDir, "root_key.pem")).NotTo(BeAnExistingFile())
+		Expect(filepath.Join(dstDir, storage.RootKeyFileName)).NotTo(BeAnExistingFile())
+		Expect(os.ReadFile(left)).To(Equal([]byte("not a key")))
+	})
+
 	// The two ends are told apart only by their files: the server's
 	// environment overrides would apply to both. One spec per variable, each
 	// with a fixture where honouring that variable alone changes the outcome.
@@ -291,5 +309,124 @@ var _ = Describe("migrate command CA key encryption", func() {
 		dstKey, err := storage.New(dstDir).GetCAKey(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(dstKey).To(Equal(srcKey))
+	})
+
+	// The root key is written by the same rules as the CA key. It is a
+	// different key from the source's CA key, so that one being written cannot
+	// pass for the other.
+	Context("with a root key in the source", func() {
+		var rootCert []byte
+
+		seedRootKey := func(encrypted bool) {
+			GinkgoHelper()
+			keyPEM, crtPEM, _, err := testutil.GenerateTestCA()
+			Expect(err).NotTo(HaveOccurred())
+			rootCert = crtPEM
+			scratch := storage.New(filepath.Join(dir, "root"))
+			Expect(ca.ImportCAWithOptions(ctx, scratch, crtPEM, keyPEM, nil,
+				ca.ImportCAOptions{EncryptCAKey: encrypted, KeyPassphrase: ppAConfig})).To(Succeed())
+			stored, err := scratch.GetCAKey(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(storage.New(srcDir).SaveCARootKey(ctx, stored)).To(Succeed())
+		}
+
+		// rootKeyOpens checks the migrated root key as the server checks a CA
+		// key: beside its certificate in a cadir of its own, under cfg.
+		rootKeyOpens := func(cfg ca.KeyPassphraseConfig) error {
+			GinkgoHelper()
+			stored, err := storage.New(dstDir).GetCARootKey(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			check := storage.New(GinkgoT().TempDir())
+			Expect(check.Backend().EnsureReady(ctx)).To(Succeed())
+			Expect(check.SaveCACert(ctx, rootCert)).To(Succeed())
+			Expect(check.SaveCAKey(ctx, stored)).To(Succeed())
+			myCA := ca.New(check, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+			myCA.KeyPassphrase = cfg
+			return myCA.Init(ctx)
+		}
+
+		dstRootKeyType := func() string {
+			GinkgoHelper()
+			key, err := storage.New(dstDir).GetCARootKey(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			block, _ := pem.Decode(key)
+			Expect(block).NotTo(BeNil())
+			return block.Type
+		}
+
+		It("re-encrypts it from the source's passphrase to the destination's", func() {
+			seedSource(true)
+			seedRootKey(true)
+			writeFile(srcCfg, "storage_backend: filesystem\ncadir: "+srcDir+
+				"\nca_key_passphrase_file: "+ppA+"\n")
+			writeFile(dstCfg, "storage_backend: filesystem\ncadir: "+dstDir+
+				"\nca_key_passphrase_file: "+ppB+"\n")
+
+			out, err := migrate()
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(out).To(ContainSubstring("The root key was written encrypted"))
+			Expect(rootKeyOpens(ppBConfig)).To(Succeed())
+			Expect(rootKeyOpens(ppAConfig)).To(MatchError(ContainSubstring("decrypting CA key")))
+		})
+
+		It("encrypts a plaintext one when --dest-config sets encrypt_ca_key", func() {
+			seedSource(false)
+			seedRootKey(false)
+			fsConfig(srcCfg, srcDir)
+			writeFile(dstCfg, "storage_backend: filesystem\ncadir: "+dstDir+
+				"\nencrypt_ca_key: true\nca_key_passphrase_file: "+ppB+"\n")
+
+			out, err := migrate()
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(out).To(ContainSubstring("The CA key was written encrypted"))
+			Expect(out).To(ContainSubstring("The root key was written encrypted"))
+			Expect(dstRootKeyType()).To(Equal("ENCRYPTED PRIVATE KEY"))
+			Expect(rootKeyOpens(ppBConfig)).To(Succeed())
+		})
+
+		It("copies a plaintext one as it is when --dest-config does not set encrypt_ca_key", func() {
+			seedSource(false)
+			seedRootKey(false)
+			fsConfig(srcCfg, srcDir)
+			fsConfig(dstCfg, dstDir)
+
+			out, err := migrate()
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(out).NotTo(ContainSubstring("written encrypted"))
+			srcKey, err := storage.New(srcDir).GetCARootKey(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(storage.New(dstDir).GetCARootKey(ctx)).To(Equal(srcKey))
+		})
+
+		// Only the root key is encrypted, so the CA key cannot be what refuses.
+		It("refuses an encrypted one the destination cannot encrypt, writing nothing", func() {
+			seedSource(false)
+			seedRootKey(true)
+			writeFile(srcCfg, "storage_backend: filesystem\ncadir: "+srcDir+
+				"\nca_key_passphrase_file: "+ppA+"\n")
+			fsConfig(dstCfg, dstDir)
+
+			_, err := migrate()
+
+			Expect(err).To(MatchError(And(ContainSubstring("preparing the root key"),
+				ContainSubstring("ca_key_passphrase_file in --dest-config"))))
+			Expect(storage.New(dstDir).HasCACert(ctx)).To(BeFalse(), "the destination holds no CA")
+		})
+	})
+
+	It("migrates a source with no root key, and says nothing about one", func() {
+		seedSource(false)
+		fsConfig(srcCfg, srcDir)
+		writeFile(dstCfg, "storage_backend: filesystem\ncadir: "+dstDir+
+			"\nencrypt_ca_key: true\nca_key_passphrase_file: "+ppB+"\n")
+
+		out, err := migrate()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(out).NotTo(ContainSubstring("root key"))
+		Expect(storage.New(dstDir).HasCARootKey(ctx)).To(BeFalse())
 	})
 })

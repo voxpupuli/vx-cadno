@@ -5,8 +5,10 @@ database or a host. Back to the [README](../README.md).
 
 Three rules matter more than the rest of this page:
 
-- **A backup holds the CA key.** Anyone who can read it can issue a certificate
-  for any node. See [protecting a backup](#protecting-a-backup).
+- **A backup holds the CA key**, and the
+  [root key](ca-key-security.md#the-root-certificate-and-its-key) if that is
+  stored too. Anyone who can read it can issue a certificate for any node. See
+  [protecting a backup](#protecting-a-backup).
 - **Never start vx-cadno on an empty store.** It takes the store for a new
   installation and creates a new CA certificate and key, which no agent trusts.
   It logs `CA certificate and key bootstrapped`, and no error. Stop vx-cadno, and
@@ -41,9 +43,10 @@ You need the store **and** the files outside it. On every backend except
 
 | What | Where it is |
 | --- | --- |
-| The store: the CA certificate and key, the CRL, the inventory and its integrity key, signed certificates, pending requests | `filesystem`: the `cadir`. `sqlite`: the database file. Otherwise: the database, etcd or Redis |
+| The store: the CA certificate and key, the root key if it is stored, the CRL, the inventory and its integrity key, signed certificates, pending requests | `filesystem`: the `cadir`. `sqlite`: the database file. Otherwise: the database, etcd or Redis |
 | Private keys that vx-cadno generated, its own serving key often among them | `<cadir>/private/`, on every backend |
 | The CA certificate and key, if you set `ca_cert_file` or `ca_key_file` | The paths you set. They are then [not in the store](storage-backends/ca-files.md) |
+| The root key, if you set `ca_key_file` | `vx-cadno-root-key.pem` in the same directory as `ca_key_file`. [No setting names it](storage-backends/ca-files.md#behaviour), and it is not in the store. The file is absent if no root key is stored |
 | The CA key, with `ca_key_provider: openbao` | [OpenBao](#when-the-ca-key-is-in-openbao). It is in no backup you make here |
 | The passphrase, with `encrypt_ca_key` | `ca_key_passphrase_file`, or wherever `VX_CADNO_KEY_PASSPHRASE` comes from. Keep it apart from the rest |
 | The serving certificate and key | `tls_cert` and `tls_key`, or the files or Secret that `serving_cert` names |
@@ -68,10 +71,16 @@ to recover one from the other.
   below. Without them, `pg_dump` and `mysqldump` do not check which server they have
   reached, and `redis-cli` does not encrypt.
 - Delete old backups. They hold the same CA key as the newest one.
-- If a backup may have been read by someone else, treat the CA key as stolen.
+- If a backup may have been read by someone else, treat the CA key as stolen, and
+  the root key too if the backup holds it. A backup made before you took the root
+  key offline still does.
 
-Encryption protects only the CA key. The other private keys in the backup, and
-any database password in the configuration, are readable.
+Encryption protects only the CA key and the root key, and only where the stored copy
+is encrypted. A `vx-cadno-root-key.pem` that you put in place yourself, such as one
+[copied from OpenVox
+Server](ca-key-security.md#using-a-root-key-from-openvox-server), stays in plaintext.
+So do the other private keys in the backup, a `root_key.pem` that OpenVox Server left
+in the cadir, and any database password in the configuration.
 
 ## Does vx-cadno have to stop?
 
@@ -120,13 +129,16 @@ sudo systemctl start vx-cadno    # filesystem only
 - The last line of the `tar` command is there because `ssl/ca` is a symbolic link
   on a host that has run OpenVox Server. `tar` stores the link and not what it
   points to.
-- Add every other file your configuration names, without its leading `/`.
+- Add every other file your configuration names, without its leading `/`. With
+  `ca_key_file`, add the `vx-cadno-root-key.pem` beside it too, if there is one.
 - If you have systemd drop-ins, add `etc/systemd/system/vx-cadno.service.d` as well.
 - The first `--exclude` leaves out a live SQLite database, which is copied below.
 
 Check that the CA key is in it. On `filesystem`, this must print `ca_key.pem`,
-`.inventory.hmac`, `.inventory_hmac_key` and `inventory.txt`. With `ca_key_file`,
-look for that file instead of `ca_key.pem`:
+`.inventory.hmac`, `.inventory_hmac_key` and `inventory.txt`, and `vx-cadno-root-key.pem`
+if a root key is stored. With `ca_key_file`, on any backend, look for that file
+instead of `ca_key.pem`, and for the `vx-cadno-root-key.pem` beside it. Without the root key,
+a restored vx-cadno starts, but cannot re-issue the root certificate's CRL:
 
 ```bash
 sudo sh -c 'tar -tzf "$(ls -t /var/backups/vx-cadno/files-*.tar.gz | head -n 1)"' | grep -E 'key|inventory'
@@ -386,8 +398,9 @@ sudo -u puppet vx-cadno-ctl migrate \
 ```
 
 With `ca_cert_file` or `ca_key_file` set, `migrate` also tries to write those files, and
-can fail before it has copied the rest. The files archive has already restored them, so
-leave them out. Work on a duplicate, so that your backup stays whole:
+the `vx-cadno-root-key.pem` beside `ca_key_file`, and can fail before it has copied the rest. The
+files archive has already restored them, so leave them out. Work on a duplicate, so that
+your backup stays whole:
 
 ```bash
 sudo cp -a /var/backups/vx-cadno-store /var/backups/vx-cadno-store.restore
@@ -395,10 +408,10 @@ sudo cp -a /var/backups/vx-cadno-store /var/backups/vx-cadno-store.restore
 
 Set that path as the `cadir` in `backup.yaml`, and put the newest CRL into it. After the
 checks, delete `ca_crt.pem` from the duplicate if you set `ca_cert_file`, and
-`ca_key.pem` if you set `ca_key_file`. Then run the command above. With `ca_cert_file`,
-it also needs `--force`, because `migrate` takes the restored certificate for an existing
-store. Make sure first that the database really is empty. Delete the duplicate
-afterwards.
+`ca_key.pem` and any `vx-cadno-root-key.pem` if you set `ca_key_file`. Then run the command above.
+With `ca_cert_file`, it also needs `--force`, because `migrate` takes the restored
+certificate for an existing store. Make sure first that the database really is empty.
+Delete the duplicate afterwards.
 
 ### 4. Put the newest CRL in place
 
@@ -448,13 +461,15 @@ sudo openssl crl -in "$SCRATCH/ca_crl.pem" -noout -crlnumber
 **Stop here** unless the first check prints `verify OK`, and a higher `crlNumber` than
 the second.
 
-If you set `ca_cert_file` or `ca_key_file`, delete that file from the copy now.
-Otherwise `migrate` tries to write it to the path you set, and where `puppet` cannot
-write there, it stops *before* it reaches the CRL:
+If you set `ca_cert_file` or `ca_key_file`, delete that file from the copy now, and with
+`ca_key_file` the root key too. Otherwise `migrate` tries to write it to the path you set,
+or the root key to `vx-cadno-root-key.pem` beside `ca_key_file`, and where `puppet` cannot write
+there, it stops *before* it reaches the CRL:
 
 ```bash
 sudo rm "$SCRATCH/ca_crt.pem"        # only with ca_cert_file
 sudo rm "$SCRATCH/ca_key.pem"        # only with ca_key_file
+sudo rm -f "$SCRATCH/vx-cadno-root-key.pem"   # only with ca_key_file
 ```
 
 Do not take those settings out of `config.yaml` instead: `migrate` would then write the
@@ -470,7 +485,7 @@ sudo -u puppet vx-cadno-ctl migrate --force \
 
 It must print `Migration complete`. If it does not, the old CRL may still be in the store,
 so do not start vx-cadno. When it has, or if you stopped at the checks, delete the
-directory. It can hold the CA key:
+directory. It can hold the CA key and the root key:
 
 ```bash
 sudo rm -rf "$SCRATCH"
@@ -543,7 +558,7 @@ sudo systemctl enable vx-cadno       # a new host only: masking left it disabled
 
 Then unmask and start the other replicas. Run an agent on one node, and make a new
 backup. Once you no longer need them, delete the old CA directory and any copy you
-made on the way. They hold the CA key.
+made on the way. They hold the CA key, and the root key if that was stored too.
 
 ## Going back to v1.0.0-beta1
 
@@ -670,6 +685,7 @@ With [`ca_key_provider: openbao`](openbao-transit.md), the backups on this page 
 | `a CA certificate exists but its key is missing` | `ca_key.pem`, or the file that `ca_key_file` names, was not restored |
 | `a CA key already exists … but the CA certificate is missing` | The reverse: `ca_crt.pem`, or the whole store, was not restored |
 | `decryption failed (wrong passphrase?)` | The passphrase is not the one from the time of the backup |
+| `encrypted key envelope too short` | The CA key was cut short. Only the key is damaged, so where it is a file (`ca_key.pem`, or the file that `ca_key_file` names), restore that file alone, with its owner and mode, from a backup made since the key last changed. In a database, etcd or Redis it is no file of its own: restore the whole store, and do not skip [step 4](#4-put-the-newest-crl-in-place), or revocations made since the backup are lost |
 | `CA key material is world-accessible` | The copy lost its file modes. Run the `chmod` that the message shows, and consider who could read the key |
 
 With `ca_cert_file` set, and the key in `ca_key_file` or in OpenBao, vx-cadno **does**
@@ -680,4 +696,4 @@ again. Look at `list --all`.
 
 Restore a backup on a spare machine that agents cannot reach, now, and again after
 you change the backend or where the CA key is kept. Delete that copy afterwards: it
-holds the CA key as well.
+holds the CA key as well, and the root key if that was stored too.

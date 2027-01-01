@@ -837,6 +837,27 @@ var _ = Describe("vx-cadno generate", func() {
 	Describe("audit logging", func() {
 		BeforeEach(func() { bootstrapCAInDir(caDir, "puppet.example.com") })
 
+		// generate maintains no CRL of the root certificate's, so it has no
+		// business reading the root key or saying anything of it.
+		It("says nothing of the stored root key", func() {
+			logPath := filepath.Join(outDir, "ca.log")
+			Expect(os.WriteFile(logPath, nil, 0o600)).To(Succeed())
+			cfgPath := filepath.Join(GinkgoT().TempDir(), "log.yaml")
+			Expect(os.WriteFile(cfgPath, []byte(
+				"ca_key_algo: ecdsa\nca_key_size: 256\nlogfile: "+logPath+"\n"), 0o644)).To(Succeed())
+			setEnv(configEnvVar, cfgPath)
+			Expect(filepath.Join(caDir, storage.RootKeyFileName)).To(BeARegularFile())
+
+			_, stderr, err := runGenerate("--cadir", caDir, "--certname", "agent",
+				"--ttl", "8760h", "--key-out", keyPath("agent"))
+			Expect(err).NotTo(HaveOccurred())
+
+			logged, err := os.ReadFile(logPath)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(logged).NotTo(BeEmpty())
+			Expect(string(logged) + stderr).NotTo(ContainSubstring("root key"))
+		})
+
 		It("writes the grant to a configured logfile", func() {
 			logPath := filepath.Join(outDir, "ca.log")
 			Expect(os.WriteFile(logPath, nil, 0o600)).To(Succeed())

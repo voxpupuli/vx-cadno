@@ -32,6 +32,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // The readiness hold through the real serve command: the only place it is
@@ -45,7 +46,7 @@ var _ = Describe("the serve command's readiness with crl_chain.urls", func() {
 	BeforeEach(func() {
 		clearServerEnv()
 		caDir = GinkgoT().TempDir()
-		bootstrapCAInDir(caDir, "ca.example.com")
+		Expect(testutil.SeedSingleTierCA(context.Background(), storage.New(caDir), "ca.example.com")).To(Succeed())
 		DeferCleanup(slog.SetDefault, slog.Default())
 	})
 

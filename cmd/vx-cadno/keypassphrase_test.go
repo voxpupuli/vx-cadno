@@ -201,7 +201,38 @@ var _ = Describe("the server's own startup, on a missing key passphrase", func()
 		Expect(*forked).To(BeFalse())
 	})
 
-	// The must-fail twin for the two above: the preflight has to refuse the
+	// Refused before the fork with a source configured too: the child would
+	// refuse it where nobody sees.
+	DescribeTable("refuses a stored key no passphrase opens, asking for none",
+		func(stored []byte, source bool, cause string) {
+			caDir := encryptedCADir()
+			Expect(os.WriteFile(caKeyPathIn(caDir), stored, 0o600)).To(Succeed())
+			forked := stubFork()
+			args := []string{"--cadir", caDir, "--host", "127.0.0.1", "--port", "0", "--daemon"}
+			if source {
+				ppFile := filepath.Join(GinkgoT().TempDir(), "secret")
+				Expect(os.WriteFile(ppFile, []byte("spec-passphrase\n"), 0o600)).To(Succeed())
+				args = append(args, "--ca-key-passphrase-file", ppFile)
+			}
+
+			cmd := newRootCmd()
+			cmd.SetOut(GinkgoWriter)
+			cmd.SetErr(GinkgoWriter)
+			cmd.SetArgs(args)
+
+			Expect(cmd.Execute()).To(MatchError(And(ContainSubstring(cause), Not(ContainSubstring("passphrase")))))
+			Expect(*forked).To(BeFalse(), "the refusal has to come before the fork")
+			Expect(os.ReadFile(caKeyPathIn(caDir))).To(Equal(stored), "the stored key must be left as it was")
+		},
+		Entry("encrypted by another tool, with a source", opensslEncrypted(), true, "not in vx-cadno's own encrypted form"),
+		Entry("encrypted by another tool, with no source", opensslEncrypted(), false, "not in vx-cadno's own encrypted form"),
+		Entry("truncated, with a source", truncatedEnvelope(), true, "encrypted key envelope too short"),
+		Entry("truncated, with no source", truncatedEnvelope(), false, "encrypted key envelope too short"),
+	)
+
+	// The must-fail twin for "refuses under --daemon instead of reporting
+	// success" and "refuses when the stored key is encrypted and encrypt_ca_key
+	// is off": the preflight has to refuse the
 	// cases that genuinely cannot proceed and *only* those. A plaintext stored
 	// key needs no passphrase even with encrypt_ca_key set, because the server
 	// does not re-encrypt a key that already exists -- so a preflight that refused on

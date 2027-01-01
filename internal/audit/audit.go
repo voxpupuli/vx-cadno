@@ -56,10 +56,12 @@ const (
 	// number of certificates revoked.
 	CertificateRevoked = "certificate.revoked"
 
-	// SignerRequestRefused is a signing request the isolated signer refused
-	// because it asked for a signature the CA never makes. The frontend never
-	// builds one, so it means a frontend that is broken or no longer ours.
-	// Attributes: error.
+	// SignerRequestRefused is a request the isolated signer refused: to sign
+	// something the CA never signs, or to re-issue a root CRL that is empty,
+	// over the size bound, or rejected by its re-issue function. It means a
+	// frontend that is broken or no longer ours, or, for a refused re-issue,
+	// that the signer was started before the current bundle was installed,
+	// which a restart ends. Attributes: error.
 	SignerRequestRefused = "signer.request_refused"
 )
 

@@ -253,6 +253,14 @@ func caOwnedPaths(cfg *serverConfig, absCADir, configPath string) ([]certstore.R
 		// the next fetch loudly, per URL, and recovers once replaced.
 		{Setting: "crl_chain.http_config.tls_config.ca_file", Path: cfg.CRLChain.HTTPConfig.TLSConfig.CAFile},
 	}
+	// The root key, which has no setting of its own: the store keeps it beside
+	// ca_key_file. Only when that is set, since filepath.Dir("") is ".".
+	if cfg.CAKeyFile != "" {
+		named = append(named, certstore.ReservedPath{
+			Setting: "the root key beside ca_key_file",
+			Path:    storage.RootKeyPathBeside(cfg.CAKeyFile),
+		})
+	}
 	// crl_chain.urls file entries, as crl_chain.file is: a certificate written
 	// over an upstream CRL stops that ancestor's CRL being refreshed. Validate
 	// has already refused an entry that does not parse.

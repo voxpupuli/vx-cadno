@@ -64,6 +64,10 @@
     // stopped -- a frozen subPath mount included -- and the remedy is a person,
     // often at another team. A tenth of a 30-day CRL is three days; if that is
     // too little for them, set the floor below.
+    //
+    // vx-cadno re-issues the root certificate's CRL itself, with a year of its
+    // five left (RootCRLRefreshBefore, internal/ca/rootca.go). Keep this below
+    // that fifth, or the alert fires for a CRL that needs nobody.
     upstreamCRLExpiryWarningFraction: 0.1,
 
     // An absolute floor on that warning, for an operator who wants more notice
@@ -249,6 +253,10 @@
     // (crl_refresh_interval_sec, 1h by default) and counts a failure, so a CRL
     // that cannot be read, or whose lock cannot be taken, fails at least once
     // an hour even on a deployment revoking nothing, and sooner on a busy one.
+    // The root CRL refresh, on the same interval, adds nothing to that: it counts
+    // only what the CRL refresh does not check, which is a CA bundle it could not
+    // read, a CRL further down the chain it could not decode, and a root CRL that
+    // is due and that it could not re-issue or publish.
     // Not where disable_crl_refresh is set: there is no refresh pass then, and
     // only the amendments vx-cadno attempts count. Nor for a CRL that reads
     // but cannot be signed or written: the pass signs and writes only when the

@@ -25,11 +25,12 @@ Cluster-wide named locks, storage-service mutexes, and the CA's in-memory lock. 
 ## Lock ordering
 
 Nested acquisition follows a fixed order. The request paths share one chain, and
-there are two further, narrower nestings, on the CA-import and migration paths:
+there are two further, narrower nestings, on the CA-import, root-key export and
+migration paths:
 
 ```text
 subject:<name>  →  crl  →  c.mu  →  (StorageService internal mutexes)
-bootstrap       →  crl                    (the CA-import paths only)
+bootstrap       →  crl                    (CA import and export-root-key only)
 bootstrap       →  hmac-key               (MigrateService only; see below)
 ```
 
@@ -141,6 +142,12 @@ written separately.
   revocation ([#881](https://github.com/voxpupuli/vx-cadno/issues/881)). The
   same hold covers the CA key and certificate writes, so that no refusal can
   come after them.
+
+  `vx-cadno export-root-key` is the other holder of this pair
+  ([exportrootkey.go](../../cmd/vx-cadno/exportrootkey.go)): it holds
+  `bootstrap` for the whole command, and `ReissueRootCRLNow` takes `crl` inside
+  it. It runs `Init` *before* taking `bootstrap`, because `Init` takes that lock
+  itself to seed a missing CRL.
 
   `ImportCAWithOptions` takes `bootstrap` because it reads the stored CA key to
   decide whether a plaintext key may replace it, and that check has to be inside
@@ -276,7 +283,7 @@ still guarantees nothing across replicas.
    before caching, which is the shape to copy for anything else that signs from
    state it only reads.
 4. **Respect the ordering** (`subject` → `crl` → `c.mu`, and `bootstrap` →
-   `crl` on the CA-import path, plus `bootstrap` → `hmac-key` in
+   `crl` on the CA-import and `export-root-key` paths, plus `bootstrap` → `hmac-key` in
    `MigrateService`), never acquire the same lock reentrantly, and release
    `c.mu` before entering another `WithLock`. Use the closure-with-defer shape
    from `Renew`/`AutoRenew` so a panic can't wedge a mutex.
@@ -456,14 +463,14 @@ still guarantees nothing across replicas.
     table claim coverage it does not have.
 13. **Background work on the CRL lock yields, in bounded steps.** Scheduled
     work on `crl` whose timing is already approximate — expiry pruning, the CRL
-    refresh, the chain refresh, the `crl_chain.urls` merge, the
-    delayed-supersession sweep — takes it through `WithLockYielding`, through
-    `withCRLLockYielding` in the CA if a failure to take it should move
-    `crl_update_failures`. Each hold is bounded by `sweepStepBudget`; a sweep
-    takes its steps through `CA.sweepStep`. Do not derive a detached context
-    inside the closure to finish work the budget did not cover: make the work
-    resumable and do it in a later step, or split the hold's budget between its
-    phases.
+    refresh, the root CRL refresh, the chain refresh, the `crl_chain.urls`
+    merge, the delayed-supersession sweep — takes it through
+    `WithLockYielding`, through `withCRLLockYielding` in the CA if a failure to
+    take it should move `crl_update_failures`. Each hold is bounded by
+    `sweepStepBudget`; a sweep takes its steps through `CA.sweepStep`. Do not
+    derive a detached context inside the closure to finish work the budget did
+    not cover: make the work resumable and do it in a later step, or split the
+    hold's budget between its phases.
 
     Work an operator or a correctness path is waiting on keeps plain `WithLock`
     however it is scheduled — `ReconcileManaged` runs on a timer, but its

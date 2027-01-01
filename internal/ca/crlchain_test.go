@@ -128,6 +128,7 @@ var _ = Describe("CRL chain preservation", func() {
 		store = storage.New(caDir)
 		myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		upstream, upsCRL = upstreamCA("Upstream Root CA")
@@ -332,6 +333,7 @@ var _ = Describe("CRL chain read failures", func() {
 		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		stale, err := store.GetCRL(ctx)
@@ -377,6 +379,7 @@ var _ = Describe("CRL chain read failures", func() {
 		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
 		myCA.LeafKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		stale, err := store.GetCRL(ctx)
@@ -488,6 +491,7 @@ var _ = Describe("CRL chain read failures", func() {
 
 		myCA := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
 		myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+		Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 		Expect(myCA.Init(ctx)).To(Succeed())
 
 		_, upsCRL := upstreamCA("Upstream Root CA")

@@ -99,7 +99,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		var keyCloserRan bool
 		cfg := signerConfig()
 
-		key, rt, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
+		key, rt, _, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { _ = rt.Close() })
 		Expect(key).NotTo(BeNil())
@@ -118,7 +118,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		var keyCloserRan bool
 		cfg := signerConfig()
 
-		_, rt, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
+		_, rt, _, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { _ = rt.Close() })
 
@@ -133,7 +133,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		var keyCloserRan bool
 		cfg := signerConfig()
 
-		key, rt, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
+		key, rt, _, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { _ = rt.Close() })
 
@@ -150,7 +150,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		var keyCloserRan bool
 		cfg := signerConfig()
 
-		_, rt, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
+		_, rt, _, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(rt.Close()).To(Succeed())
@@ -182,7 +182,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		var rt *caRuntime
 		var err error
 		logs := captureLogs(slog.LevelDebug, func() {
-			key, rt, err = initSignerKeyWith(ctx, cfg, resolve)
+			key, rt, _, err = initSignerKeyWith(ctx, cfg, resolve)
 		})
 
 		Expect(err).NotTo(HaveOccurred(), "a failed store close must not stop the signer serving")
@@ -204,7 +204,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		var rt *caRuntime
 		var err error
 		logs := captureLogs(slog.LevelDebug, func() {
-			_, rt, err = initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
+			_, rt, _, err = initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
 		})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { _ = rt.Close() })
@@ -223,7 +223,7 @@ var _ = Describe("initSignerKeyWith", func() {
 		// failure lands after the runtime exists and before the CA does.
 		cfg.CAKeyAlgo = "nonsense"
 
-		key, rt, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
+		key, rt, _, err := initSignerKeyWith(ctx, cfg, resolverNoting(&keyCloserRan))
 		Expect(err).To(HaveOccurred())
 		Expect(key).To(BeNil())
 		Expect(rt).To(BeNil())

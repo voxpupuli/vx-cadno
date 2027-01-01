@@ -248,8 +248,9 @@ var allowedLockNesting = map[[2]string]string{
 		"managedcert_reconcile_test.go ReconcileManaged, generate_test.go GenerateWithOptions.",
 	{lockNameBootstrap, lockNameCRL}: "locking.md, Lock ordering: `bootstrap` → `crl`. " +
 		"ImportCACertificate and ImportCAWithOptions hold bootstrap across importCAMaterial's " +
-		"CRL rewrite (caImport.go). One-way: nothing takes crl and then bootstrap. " +
-		"caimportlock_test.go drives both through it.",
+		"CRL rewrite (caImport.go), and vx-cadno export-root-key holds it across ReissueRootCRLNow " +
+		"(cmd/vx-cadno/exportrootkey.go). One-way: nothing takes crl and then bootstrap. " +
+		"caimportlock_test.go drives both imports through it.",
 }
 
 // lockOrderObserver wraps a filesystem backend and records every same-host lock

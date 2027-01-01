@@ -30,6 +30,7 @@ import (
 
 	"github.com/voxpupuli/vx-cadno/internal/certstore"
 	"github.com/voxpupuli/vx-cadno/internal/config"
+	"github.com/voxpupuli/vx-cadno/internal/storage"
 )
 
 // The sweep that makes caOwnedPaths authoritative.
@@ -403,7 +404,8 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 	// used to be skipped, which meant the one shape of configuration the sweep
 	// could not reach was also the one this spec agreed not to look at.
 	It("sweeps every setting caOwnedPaths reserves", func() {
-		notKeys := map[string]bool{"cadir": true, "--config": true}
+		// The root key's path is derived from ca_key_file rather than set.
+		notKeys := map[string]bool{"cadir": true, "--config": true, "the root key beside ca_key_file": true}
 
 		cfg := &serverConfig{}
 		for key, fv := range pathKeys(cfg) {
@@ -586,7 +588,33 @@ var _ = Describe("the CA's own paths, as the managed_certs check sees them", fun
 		},
 		Entry("the private key", "/var/secrets/ca_key.pem", "ca_key_file"),
 		Entry("the certificate", "/var/secrets/ca_crt.pem", "ca_cert_file"),
+		Entry("the root key beside the private key", "/var/secrets/"+storage.RootKeyFileName,
+			"the root key beside ca_key_file"),
 	)
+
+	It("reserves the root key where the store keeps it", func() {
+		cadir := GinkgoT().TempDir()
+		cfg := &serverConfig{}
+		cfg.CAKeyFile = filepath.Join(GinkgoT().TempDir(), "ca_key.pem")
+		store, err := storage.NewServiceFromSpec(storage.BackendSpec{LocalDir: cadir, CAKeyFile: cfg.CAKeyFile})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Backend().Close)
+
+		reserved, err := caOwnedPaths(cfg, cadir, "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reserved).To(ContainElement(certstore.ReservedPath{
+			Setting: "the root key beside ca_key_file", Path: store.CARootKeyPath()}))
+	})
+
+	// filepath.Dir("") is ".", so an unset ca_key_file must not reserve a
+	// root key path in the working directory.
+	It("reserves no root key path when ca_key_file is unset", func() {
+		reserved, err := caOwnedPaths(&serverConfig{}, "/var/lib/vx-cadno", "")
+		Expect(err).NotTo(HaveOccurred())
+		for _, r := range reserved {
+			Expect(r.Path).NotTo(HaveSuffix(storage.RootKeyFileName))
+		}
+	})
 
 	It("reserves each configured client_ca anchor and CRL bundle", func() {
 		cfg := &serverConfig{}

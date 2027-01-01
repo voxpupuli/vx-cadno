@@ -322,14 +322,15 @@ vx-cadno-ctl import-cert --certname legacy-node.example.com --cert-file legacy-n
 ### Creating or importing a CA offline
 
 ```bash
-# Bootstrap a new CA offline (no server required)
+# Bootstrap offline (no server required): a root certificate, and a CA
+# certificate signed by it
 vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca --hostname puppet.example.com
 
 # --cadir is the CA directory itself, the one the server's `cadir` names.
 # --hostname defaults to "puppet", and the CA's CN is built from it, so set it
-# deliberately. --encrypt-ca-key encrypts the new CA key at rest; the
-# passphrase then comes from --ca-key-passphrase-file or
-# VX_CADNO_KEY_PASSPHRASE, and is required.
+# deliberately. --encrypt-ca-key encrypts the new CA key at rest, and the root
+# key stored beside it; the passphrase then comes from
+# --ca-key-passphrase-file or VX_CADNO_KEY_PASSPHRASE, and is required.
 
 # A cadir that already holds a CA is loaded, not re-bootstrapped, and the run
 # reports which happened:
@@ -342,6 +343,13 @@ vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca --hostname puppet.examp
 # configuration.md), so the CN reported is the one on the certificate found
 # there and not the one asked for. Pointing setup at the wrong --cadir
 # therefore names the CA that is really in it.
+
+# The root key is stored in the cadir as vx-cadno-root-key.pem. To keep it offline from
+# the start, have setup write it to a new file outside the cadir instead,
+# encrypted under the passphrase on the first line of a file you make first:
+vx-cadno-ctl setup --cadir /etc/puppetlabs/puppet/ssl/ca \
+  --hostname puppet.example.com --root-key-out /mnt/usb/root_key.pem \
+  --root-key-passphrase-file /path/to/root_key.pass
 
 # Import an external CA cert/key offline
 vx-cadno-ctl import \
@@ -414,6 +422,47 @@ vx-cadno-ctl import \
 # establishes one. That is expected after an import.
 ```
 
+With `--root-key-out <path>`, `setup` writes the root key to that new file with
+mode `0600`, does not store it in the cadir, and prints where the key is and when
+the root CRL expires. Move the file offline. Nothing can re-sign the root CRL
+without that key, so keep it, and re-sign before the CRL expires.
+
+`--root-key-out` requires exactly one of these:
+
+- `--root-key-passphrase-file <file>` encrypts the key, in a form `openssl`
+  reads, under [a passphrase of its
+  own](ca-key-security.md#the-form-of-the-offline-key). Keep that passphrase:
+  nothing opens the file without it.
+- `--root-key-unencrypted` writes it in plaintext, so [anyone who can read the
+  file](ca-key-security.md#the-form-of-the-offline-key) holds the root key.
+
+Either can be combined with `--encrypt-ca-key`, which then encrypts only the CA
+key, under the CA key passphrase.
+
+`setup` refuses, before writing any key or certificate (it may have created its
+lock file in the cadir), a path that:
+
+- is inside `--cadir`, directly or through `..` or a symlink
+- already exists
+- is in a directory that does not exist
+- is given for a cadir that already holds a CA certificate, as no root key is
+  being created
+
+It refuses in the same way a passphrase file it cannot read or whose first line
+[is not accepted](ca-key-security.md#the-passphrase-file).
+
+Other faults with the path, such as a directory you cannot write to, are found
+only during the bootstrap, after `setup` has prepared the cadir.
+
+If a `--root-key-out` run is interrupted, check for `ca_crt.pem` in the cadir
+before removing anything:
+
+- **Absent:** the bootstrap did not complete. Delete the key file. If the cadir
+  was empty before the run, delete what the run left in it too, then run `setup`
+  again. If it was not empty, do not delete keys that were there before.
+- **Present:** the bootstrap completed and the key file holds the only copy of
+  the root key. Keep it.
+
 ### Migrating a store between backends
 
 ```bash
@@ -424,7 +473,7 @@ vx-cadno-ctl import \
 # but no CA certificate is accepted, and matching entries are overwritten.
 # Refuses a source whose inventory does not verify against its integrity value
 # unless --allow-unverified-source; one that never recorded a value is migrated
-# with a warning. The CA key is
+# with a warning. The CA key, and a root key if the source stores one, are
 # written as the destination's encrypt_ca_key and ca_key_passphrase_file say. An
 # encrypted key is decrypted with the source's passphrase and re-encrypted under
 # the destination's, never written decrypted, and migrate refuses without the
@@ -476,9 +525,10 @@ CSR](configuration.md#subject-alternative-names-requested-by-a-csr)).
 
 ## Offline subcommands on the server binary
 
-Four subcommands live on `vx-cadno` rather than `vx-cadno-ctl`, because they
+Five subcommands live on `vx-cadno` rather than `vx-cadno-ctl`, because they
 must reach the storage backend named in the *server's* configuration. `csr`,
-`import-ca-cert` and `generate` must reach its CA key provider too.
+`import-ca-cert`, `generate` and `export-root-key --out` must reach its CA key
+provider too.
 `rebuild-inventory-hmac` is the exception: the inventory and its HMAC key both
 live in storage, so it never opens a session to the key backend.
 
@@ -499,6 +549,8 @@ Within an instance they take vx-cadno's locks while they work:
 
 - `csr --create-key` and `import-ca-cert` take `bootstrap`, and `import-ca-cert`
   takes the CRL lock too.
+- `export-root-key` takes `bootstrap` in both steps, and `--out` takes the CRL
+  lock while it publishes the root certificate's CRL.
 - `generate` takes `subject:<name>` for the name it is minting, plus the CRL
   lock when `--force` revokes the certificate it replaces.
 - `rebuild-inventory-hmac` takes none of these. It takes `hmac-key` only in the
@@ -507,7 +559,7 @@ Within an instance they take vx-cadno's locks while they work:
 See [running a second process against a live
 store](storage-backends.md#running-a-second-process-against-a-live-store).
 
-All four read the **server's** configuration, not `vx-cadno-ctl`'s: `--config`, or
+All five read the **server's** configuration, not `vx-cadno-ctl`'s: `--config`, or
 `VX_CADNO_CONFIG`, defaulting to `/etc/vx-cadno/config.yaml`. A working
 `ctl.yaml` has no effect on them. `--cadir` overrides the configured storage
 directory for a one-off run.
@@ -527,6 +579,12 @@ vx-cadno csr --hostname puppet.example.com --create-key --out ca-request.pem
 
 # Install the chain the parent signed, completing the round trip
 vx-cadno import-ca-cert --cert-bundle signed-chain.pem
+
+# Take the root key offline: copy it out, then delete the stored one with the
+# fingerprint the first command printed
+vx-cadno export-root-key --out /media/offline/root_key.pem \
+  --out-passphrase-file /path/to/root_key.pass
+vx-cadno export-root-key --delete-stored --fingerprint <sha256>
 
 # Show why the inventory integrity check is failing, changing nothing
 vx-cadno rebuild-inventory-hmac
@@ -574,7 +632,7 @@ together, or stop the service while you do.
 > With no config file, `csr --create-key` would resolve
 > `ca_key_provider: file`, mint a **local** CA key, and emit a request bound to a
 > key a Transit-backed server will never use. The parent would then sign the
-> wrong key. All four commands therefore print the config file, storage backend
+> wrong key. All five commands therefore print the config file, storage backend
 > and key provider they resolved before doing anything. Check that those lines
 > match the server. If your server is configured by flags, mirror the storage and
 > key-provider settings into the config file or `VX_CADNO_*` environment for
@@ -592,6 +650,11 @@ together, or stop the service while you do.
 > the command says "the log record of this rebuild is terminal-only" and that
 > evidence dies with the shell. On a flag-configured server, the shipped
 > container `CMD` included, mirror `logfile` before running it.
+>
+> `export-root-key` needs `logfile` mirrored too. Its log record is the lasting
+> evidence that the root key was copied out of the store or deleted from it.
+> Without the setting mirrored, the command says "the log record of this run is
+> terminal-only".
 >
 > `promote_cn_to_san` needs no mirroring. It has no flag, so its only sources
 > are the config file and `VX_CADNO_*`, the same two this command reads, and it
@@ -705,7 +768,7 @@ procedure is identical for every `ca_key_provider`, including the default file
 provider.
 
 `vx-cadno healthcheck` is on the server binary as well, but is not one of the
-four: it reaches no storage, only a running server's health endpoint. See
+five: it reaches no storage, only a running server's health endpoint. See
 [health check](container-images.md#health-check).
 
 ### `import-ca-cert --force`: replacing the CA certificate
@@ -766,6 +829,253 @@ To delete the CRL instead:
 
 `etcdctl del` and `redis-cli DEL` exit successfully when the name is wrong, so
 check the count they report.
+
+### `export-root-key`: taking the root key offline
+
+A first start creates a root certificate above the CA certificate, and by
+default stores its key beside the CA key. Anyone who can read both holds the
+whole hierarchy. `export-root-key` moves the root key out in two runs, so that
+nothing is deleted until you have checked the copy. (`vx-cadno-ctl setup
+--root-key-out` avoids storing it in the first place.)
+
+On `filesystem` and `sqlite`, stop vx-cadno first: the command is refused while
+it holds the store. Both runs hold the `bootstrap` lock. Run it as the user
+vx-cadno runs as, which is `puppet` with the packages. On a backend with
+distributed locking, do not run it at the same time as `import-ca-cert --force`:
+the copy step reads the CA certificate and key before it takes the lock.
+
+**1. Copy.** First [make the passphrase
+file](ca-key-security.md#the-passphrase-file), readable by that user:
+
+```bash
+sudo -u puppet vx-cadno export-root-key --out /path/to/root_key.pem \
+  --out-passphrase-file /path/to/root_key.pass
+```
+
+The command:
+
+1. Refuses if no root key is stored (OpenVox Server's `root_key.pem` [does not
+   count](ca-key-security.md#using-a-root-key-from-openvox-server)), or if it [cannot read the stored
+   one](#a-stored-root-key-that-cannot-be-read).
+2. Re-issues the root certificate's CRL and publishes it, so that you leave with
+   its full five years. This also re-signs the CA certificate's own CRL.
+3. Creates `--out` at mode 0600, holding the key as PKCS#8 that `openssl` reads,
+   encrypted under the passphrase in that file. How the key is stored makes no
+   difference.
+4. Reads the file back and prints the key's fingerprint (the SHA-256 of its
+   public key), when the root CRL expires, and the command for the second run.
+
+`--out` requires exactly one of `--out-passphrase-file` and `--unencrypted`. With
+`--unencrypted` the copy is a plaintext private key, and [protecting
+it](ca-key-security.md#the-form-of-the-offline-key) is up to you.
+
+`--out` must be a new file in an existing directory, outside the store's
+directory and not where the key is stored (beside `ca_key_file`, if that is
+set). A file that an earlier run wrote is accepted if it holds the stored key, so
+the run can be repeated with the same option and, for an encrypted copy, the
+same passphrase. Any other existing file is refused and left alone:
+
+- One that does not open under the passphrase given: give the one it was written
+  under, or choose a new path.
+- One encrypted in another form, such as by `openssl` itself or as vx-cadno
+  stores keys, whatever its passphrase: choose a new path.
+- One that is encrypted when `--unencrypted` is given, or holds the key in
+  plaintext when `--out-passphrase-file` is: choose a new path.
+- One that an interrupted run left incomplete: remove it and run again.
+
+The root CRL is **not** re-issued in three cases, and the output says which:
+
+- **No CRL is published for the stored key's root certificate.** The key is still
+  copied, with a warning: agents that check revocation for the whole chain refuse
+  connections until one is published. The exported key is what [signs
+  one](ca-key-security.md#re-signing-the-root-certificates-crl), and `crl_chain`
+  publishes it.
+- **`crl_chain.file` or `crl_chain.urls` is set.** You maintain that CRL, so it
+  is left as it is, and its current expiry is printed.
+- **The stored key is not usable**, for example it belongs to no certificate in
+  the bundle after `import-ca-cert --force` under another root. It is still
+  copied, with a warning giving the reason.
+
+Once the key is offline, vx-cadno cannot re-issue the root CRL. Note the expiry
+date: before it, you must [sign a new one with the offline
+key](ca-key-security.md#re-signing-the-root-certificates-crl) and publish it
+through [`crl_chain.file`](configuration.md#publishing-an-upstream-crl-chain).
+That needs the copy and its passphrase, so check both before deleting the stored
+key.
+
+**2. Delete.** First check the copy itself, where you want to keep it. The
+fingerprint is of the public key, so anyone can compute it from the root
+certificate: giving it to `--delete-stored` confirms what you mean to delete, not
+that you hold a copy. Run as a user that can read the files, this must print the
+same fingerprint. Leave `-passin` out and type the passphrase if you have already
+removed its file, and leave it out for a copy made with `--unencrypted`:
+
+```bash
+openssl pkey -in /path/to/root_key.pem -passin file:/path/to/root_key.pass \
+  -pubout -outform DER | sha256sum
+```
+
+Then:
+
+```bash
+sudo -u puppet vx-cadno export-root-key --delete-stored --fingerprint <sha256>
+```
+
+A fingerprint that does not match deletes nothing. If the delete itself fails,
+as it does where `ca_key_file` is on a read-only mount, the command says the key
+is still stored, and exits non-zero: remove it at its source. If the stored
+path is a symbolic link, only the link is removed, and the output names the
+file you still have to remove.
+
+Then **restart every vx-cadno process**: a running signer holds the key in
+memory until it does. Deleting does not reach earlier copies, which can survive
+in backups, etcd history, SQL write-ahead logs and replicas, and Redis
+append-only files. If the key must be treated as never having been exposed,
+expire or destroy those too.
+
+#### A stored root key that cannot be read
+
+Both runs refuse a stored key they cannot read, and write and delete nothing. The
+error gives the reason:
+
+- **The CA key passphrase is missing or wrong**, for a key that vx-cadno
+  encrypted in the store. The error names the passphrase source to check: correct
+  it and run the command again.
+- **The key is not in vx-cadno's own encrypted form.** An encrypted offline copy
+  put back in the store gives this error, as does a key that another tool
+  encrypted. If you hold the offline copy, remove the stored one by hand, as
+  below. To have vx-cadno use the key again, store it decrypted instead, also
+  as below.
+- **It is not a private key**, is not PEM, or is an encrypted key that has been
+  cut short.
+
+To remove a stored key that you cannot recover or do not want there:
+
+1. Stop every vx-cadno process and back up the store, as this may be your only
+   copy of the key.
+2. Find the backend's row in [where the keys
+   live](storage-backends/ca-files.md#removing-an-orphaned-ca-key), and remove
+   the entry in its **Root key** column. The commands in that table name the CA
+   key: put the root key's name in its place, or you delete the CA key.
+3. Start vx-cadno.
+
+To store an offline copy again, decrypted, so that vx-cadno uses it:
+
+1. Stop every vx-cadno process and back up the store. Keep the offline copy.
+2. Find the backend's row in [the same
+   table](storage-backends/ca-files.md#removing-an-orphaned-ca-key). Use the
+   `ca_key_file` row if that is set, whatever the backend.
+
+   **If its Root key column names a file**, write the key there as the user
+   vx-cadno runs as, which must be able to read the copy. The file must belong to
+   that user, at mode 0600, which these commands give it. For a package install
+   on `filesystem` (with `ca_key_file`, change to that file's directory instead):
+
+   ```bash
+   sudo -u puppet bash -c 'umask 077; cd /etc/puppetlabs/puppet/ssl/ca &&
+     openssl pkey -in /path/to/root_key.pem -out vx-cadno-root-key.pem.new &&
+     mv -f vx-cadno-root-key.pem.new vx-cadno-root-key.pem'
+   ```
+
+   `openssl` asks for the copy's passphrase. The key is then **in plaintext in the
+   store**: `encrypt_ca_key` does not encrypt it. If the directory is a read-only
+   mount, such as a Kubernetes Secret, replace the file at its source instead.
+
+   **On any other backend**, first remove the stored entry, as in step 2 of the
+   removal above, because `migrate` refuses an encrypted one that it cannot open.
+   Then follow the [round trip through a scratch
+   directory](migrating-from-puppet-server/refreshing-crls.md). Run every step of
+   it, `mktemp`, `openssl` and each `migrate` included, in one shell as the user
+   vx-cadno runs as (`sudo -u puppet bash` on a package install). That user must be
+   able to read the offline copy and the configuration files, and to write to the
+   directory that you make the backup in. There are two differences:
+
+   - Make the scratch directory with `mktemp -d -p /dev/shm`, a RAM filesystem, as
+     it holds the root key in plaintext.
+   - At its step 2, write the key into the scratch directory instead of running
+     `import`:
+
+     ```bash
+     (umask 077 && openssl pkey -in /path/to/root_key.pem -out "$SCRATCH/vx-cadno-root-key.pem")
+     ```
+
+   If its step 4, the last `migrate`, fails, the store may be half-written: fix the
+   cause and run that step again, and only that one. Remove the scratch directory, its
+   step 5, only once step 4 has succeeded, and do not leave it behind after that.
+
+   The last `migrate` encrypts the root key if `live.yaml` sets `encrypt_ca_key`.
+   Otherwise it is in plaintext in the store. Do not write the key to an etcd or
+   Redis key yourself: vx-cadno stores more than the PEM there, and would read it
+   back as damaged.
+3. Start vx-cadno, and look in its log for the warning that starts
+   `The root key is stored:`. It appears at each start when the key is usable. Only
+   once you have seen it, remove the offline copy from this host. If it is not
+   there, keep the copy: a warning that starts `The stored root key is not used`
+   gives the reason, and with neither, vx-cadno found no root key.
+
+#### On Kubernetes
+
+The containers' root filesystem is read-only, so `--out` needs a volume. Use a
+PersistentVolumeClaim: an `emptyDir` is lost with the pod. On `filesystem` and
+`sqlite`, scale the Deployment to zero first.
+
+On the machine where you run `kubectl`, make [the passphrase
+file](ca-key-security.md#the-passphrase-file) as yourself, and put it in a Secret
+for the Job to mount:
+
+```bash
+bash -c 'umask 077; IFS= read -rsp "Root key passphrase: " p && echo &&
+  printf "%s\n" "$p" > root_key.pass'
+kubectl create secret generic vx-cadno-root-key-passphrase \
+  --from-file=passphrase=root_key.pass
+```
+
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vx-cadno-export-root-key
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: vx-cadno          # the same one the Deployment uses
+      securityContext:
+        fsGroup: 65532                      # lets uid 65532 write the volumes
+      containers:
+        - name: export-root-key
+          image: ghcr.io/voxpupuli/vx-cadno:1.2.3   # the version it is running
+          args:
+            - export-root-key
+            - --out=/out/root_key.pem
+            - --out-passphrase-file=/root-key-passphrase/passphrase
+          volumeMounts:
+            # Mount everything else the Deployment mounts for its configuration
+            # too, such as the CA key passphrase.
+            - { name: config, mountPath: /etc/vx-cadno }
+            - { name: cadir, mountPath: /etc/puppetlabs/puppet/ssl/ca }
+            - { name: out, mountPath: /out }
+            - { name: root-key-passphrase, mountPath: /root-key-passphrase }
+      volumes:
+        - { name: config, configMap: { name: vx-cadno } }   # key: config.yaml
+        - { name: cadir, persistentVolumeClaim: { claimName: vx-cadno } }
+        - { name: out, persistentVolumeClaim: { claimName: vx-cadno-root-key } }
+        - { name: root-key-passphrase, secret: { secretName: vx-cadno-root-key-passphrase } }
+```
+
+Read the fingerprint with `kubectl logs job/vx-cadno-export-root-key`. Fetch the
+file through a short-lived pod that mounts the `out` claim and runs as uid 65532
+(the vx-cadno image has no shell to copy with), and check it with the `openssl`
+command above. Then run the Job again under a new name, with
+`args: ["export-root-key", "--delete-stored", "--fingerprint", "<sha256>"]`
+and without the `out` and `root-key-passphrase` volumes.
+
+Finally, start the Deployment again, or `kubectl rollout restart` it if it kept
+running. Once you have your own record of the passphrase, remove `root_key.pass`
+from your machine and delete the `vx-cadno-root-key-passphrase` Secret. Delete
+the `vx-cadno-root-key` claim **and its volume** too: a `Retain` reclaim policy
+keeps the key on disk.
 
 ### `generate`: minting a certificate offline
 

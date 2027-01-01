@@ -17,7 +17,9 @@ $ docker run -d --name vx-cadno \
     ghcr.io/voxpupuli/vx-cadno:edge
 ```
 
-The first start creates the CA certificate and key, and a serving certificate
+The first start creates the CA certificate and key, a [root
+certificate](ca-key-security.md#the-root-certificate-and-its-key) above it, and
+a serving certificate
 for the names `puppet` and `localhost`. The volume keeps them. Next, [create your
 first administrator](container-images.md#create-your-first-administrator). For
 Docker or Podman Compose, use

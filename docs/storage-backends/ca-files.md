@@ -43,6 +43,12 @@ ca_key_file:  /etc/vx-cadno/secrets/ca_key.pem
 
 ## Behaviour
 
+- The root key, the private key of a root certificate above the CA certificate,
+  is not left in the backend when `ca_key_file` is set. It is read from and
+  written to `vx-cadno-root-key.pem` in the same directory as `ca_key_file`, and checked
+  at startup in the same way. There is no separate setting for its path, so a
+  `ca_key_file` named `vx-cadno-root-key.pem` is refused: both keys would be one file.
+  So is a `ca_cert_file` at that `vx-cadno-root-key.pem` path.
 - On first start with no existing CA, `vx-cadno` bootstraps a new CA
   and writes the certificate and key to the configured local paths (not the
   backend).
@@ -97,16 +103,26 @@ already issued stops verifying, and every agent must be re-enrolled. There is no
 `vx-cadno-ctl` command for it precisely because it is not an operation to
 perform casually. Stop vx-cadno and back up the store first.
 
-Where the key lives depends on the backend. The physical names differ from
-the logical key `ca_key`:
+If the store also holds a root key, remove that too: it belongs to the same
+retired hierarchy.
 
-| Backend | Where the key is | How to remove it |
-| --- | --- | --- |
-| `filesystem` (default) | `ca_key.pem` under the cadir | `rm` the file |
-| `ca_key_file` overlay | the configured path | `rm` the file |
-| `sqlite`, `postgres`, `mysql` | table `puppet_ca_blobs`, column `blob_key`, value `ca_key` | `DELETE FROM puppet_ca_blobs WHERE blob_key = 'ca_key';` |
-| `etcd` | `<prefix>/ca/key` | `etcdctl del <prefix>/ca/key` |
-| `redis` / `valkey` | `<prefix>:ca:key` | `redis-cli DEL <prefix>:ca:key` |
+An interrupted first start can also leave a CRL, with a CA key, a root key or
+both, and no CA certificate. Remove the keys. A new first start overwrites the
+CRL, but `vx-cadno-ctl import` without `--crl-chain`, or `vx-cadno
+import-ca-cert`, of a different CA certificate is refused while it is there, so
+remove it before either: see
+[where the CRL is](../operator-cli.md#import-ca-cert---force-replacing-the-ca-certificate).
+
+Where the keys live depends on the backend. The physical names differ from the
+logical keys `ca_key` and `root_key`:
+
+| Backend | Where the CA key is | How to remove it | Root key |
+| --- | --- | --- | --- |
+| `filesystem` (default) | `ca_key.pem` under the cadir | `rm` the file | `vx-cadno-root-key.pem` under the cadir |
+| `ca_key_file` overlay | the configured path | `rm` the file | `vx-cadno-root-key.pem` beside it |
+| `sqlite`, `postgres`, `mysql` | table `puppet_ca_blobs`, column `blob_key`, value `ca_key` | `DELETE FROM puppet_ca_blobs WHERE blob_key = 'ca_key';` | value `root_key` |
+| `etcd` | `<prefix>/ca/key` | `etcdctl del <prefix>/ca/key` | `<prefix>/ca/root_key` |
+| `redis` / `valkey` | `<prefix>:ca:key` | `redis-cli DEL <prefix>:ca:key` | `<prefix>:ca:root_key` |
 
 The column is `blob_key` rather than `key` because `KEY` is reserved in
 MySQL and MariaDB. The etcd and Redis paths are `ca/key` and `ca:key`, not

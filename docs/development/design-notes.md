@@ -139,10 +139,14 @@ Explains [how the signer is bounded](../ca-key-security.md#the-signer-is-a-share
 An abandoned call leaves a small entry in the RPC client's pending table, which
 is only reclaimed if a reply eventually arrives. Against a signer that is wedged
 rather than dead none ever does, so during such an incident the frontend
-accumulates roughly a megabyte a day. This is bounded at
-`ca_signing_concurrency` entries per two minutes, because every signature passes
-through that bound first. Setting `ca_signing_concurrency: 0` removes the bound,
-and the entries are then limited only by how many requests the frontend is
+accumulates roughly a megabyte a day. Where the signer has also stopped reading,
+the call stuck writing its request holds that entry and a goroutine, and each
+call queued behind it holds a goroutine and no entry yet, because `net/rpc` adds
+the entry only once the call holds the send lock. The goroutines last until the
+signer reads again, the connection breaks or the client is closed. Both are
+bounded at `ca_signing_concurrency` per two minutes, because every signature
+passes through that bound first. Setting `ca_signing_concurrency: 0` removes the
+bound, and they are then limited only by how many requests the frontend is
 serving.
 
 It is a deliberate trade: without the deadline the frontend instead accumulated

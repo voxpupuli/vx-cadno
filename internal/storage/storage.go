@@ -1250,6 +1250,30 @@ func (s *StorageService) HasCAKey(ctx context.Context) (bool, error) {
 	return s.backend.Exists(ctx, KeyCAKey)
 }
 
+func (s *StorageService) GetCARootKey(ctx context.Context) ([]byte, error) {
+	s.fileMu.RLock()
+	defer s.fileMu.RUnlock()
+	return s.backend.Get(ctx, KeyCARootKey)
+}
+
+func (s *StorageService) SaveCARootKey(ctx context.Context, data []byte) error {
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
+	return s.backend.Put(ctx, KeyCARootKey, data, BlobPrivate)
+}
+
+func (s *StorageService) HasCARootKey(ctx context.Context) (bool, error) {
+	s.fileMu.RLock()
+	defer s.fileMu.RUnlock()
+	return s.backend.Exists(ctx, KeyCARootKey)
+}
+
+func (s *StorageService) DeleteCARootKey(ctx context.Context) error {
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
+	return s.backend.Delete(ctx, KeyCARootKey)
+}
+
 func (s *StorageService) GetCAPubKey(ctx context.Context) ([]byte, error) {
 	s.fileMu.RLock()
 	defer s.fileMu.RUnlock()
@@ -1514,11 +1538,13 @@ func (s *StorageService) CheckKeyPermissions(extra ...string) []KeyPermWarning {
 		}
 	}
 
-	// The filesystem backend's CA key, at the top of the cadir and so outside
-	// the scan above.
+	// The filesystem backend's CA and root keys, at the top of the cadir and so
+	// outside the scan above.
 	if f, ok := s.backend.(caKeyFiler); ok {
-		if p := f.CAKeyFile(); p != "" {
-			check(filepath.Clean(p))
+		for _, key := range []string{KeyCAKey, KeyCARootKey} {
+			if p := f.CAKeyFile(key); p != "" {
+				check(filepath.Clean(p))
+			}
 		}
 	}
 
@@ -1563,11 +1589,21 @@ func (s *StorageService) fsPath(key string) string {
 
 func (s *StorageService) CACertPath() string    { return s.fsPath(KeyCACert) }
 func (s *StorageService) CAKeyPath() string     { return s.fsPath(KeyCAKey) }
+func (s *StorageService) CARootKeyPath() string { return s.fsPath(KeyCARootKey) }
 func (s *StorageService) CAPubKeyPath() string  { return s.fsPath(KeyCAPubKey) }
 func (s *StorageService) CRLPath() string       { return s.fsPath(KeyCRL) }
 func (s *StorageService) SerialPath() string    { return s.fsPath(KeySerial) }
 func (s *StorageService) InventoryPath() string { return s.fsPath(KeyInventory) }
 func (s *StorageService) HMACKeyPath() string   { return s.fsPath(KeyHMACKey) }
+
+// CARootKeyLocation names where the root key is kept, for operators: its path,
+// or its blob name on a backend that keeps no file for it.
+func (s *StorageService) CARootKeyLocation() string {
+	if path := s.CARootKeyPath(); path != "" {
+		return path
+	}
+	return "blob " + KeyCARootKey
+}
 
 // CSRDir returns the directory where pending CSRs are stored (filesystem backend only).
 func (s *StorageService) CSRDir() string {

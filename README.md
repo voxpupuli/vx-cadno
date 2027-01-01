@@ -116,7 +116,7 @@ Next, [install it](docs/installing.md) and
 
 - [Storage](docs/storage-backends.md) on the filesystem or SQLite for one instance, or PostgreSQL, MySQL, etcd or Redis for several.
 - The CA key in a local file, [encrypted](docs/ca-key-security.md) if you choose, or held in [OpenBao](docs/openbao-transit.md) and never exported.
-- RSA or ECDSA keys, and a CA certificate that is self-signed or [signed by an external root](docs/operator-cli.md#offline-subcommands-on-the-server-binary).
+- RSA or ECDSA keys, and a CA certificate signed by a [root certificate](docs/ca-key-security.md#the-root-certificate-and-its-key) that the first start creates, or [by an external root](docs/operator-cli.md#offline-subcommands-on-the-server-binary).
 - A tamper check on the [certificate inventory](docs/configuration.md#inventory-verification).
 
 ### Certificates and revocation
@@ -146,10 +146,10 @@ Next, [install it](docs/installing.md) and
 | [Getting started](docs/getting-started.md) | A local demo, HTTPS with client certificates, and connecting an agent |
 | [Configuring the server](docs/configuration.md) | Flags, environment variables and config-file keys (OpenBao and storage-backend settings have their own guides); the serving certificate, supplied or issued by vx-cadno itself; autosigning; directory layout; the memory budget; log output; graceful shutdown; reloading configuration; trusting client certificates from another CA |
 | [HTTP API reference](docs/api.md) | All endpoints, authorization tiers, admin credential resolution, and where vx-cadno differs from OpenVox Server |
-| [Operator CLI (`vx-cadno-ctl`)](docs/operator-cli.md) | The `vx-cadno-ctl` command reference, and the offline `vx-cadno` subcommands (`csr`, `import-ca-cert`, `generate`, `rebuild-inventory-hmac`) that read the server's configuration file |
+| [Operator CLI (`vx-cadno-ctl`)](docs/operator-cli.md) | The `vx-cadno-ctl` command reference, and the offline `vx-cadno` subcommands (`csr`, `import-ca-cert`, `generate`, `rebuild-inventory-hmac`, `export-root-key`) that read the server's configuration file |
 | [Storage backends](docs/storage-backends.md) | filesystem, SQLite, PostgreSQL, MySQL, etcd, Redis/Valkey; migrating between them |
 | [Backing up and restoring](docs/backup-and-restore.md) | What to back up on each storage backend, how to restore it, and what to do about certificates signed or revoked since the backup |
-| [CA key security](docs/ca-key-security.md) | Process isolation and the signer handshake, key encryption at rest, key-custody options, PKCS#11 plans, destructive-op monitoring, and where the inventory-integrity key lives |
+| [CA key security](docs/ca-key-security.md) | Process isolation and the signer handshake, the root key (taking it offline, re-signing its CRL, replacing the CA certificate), key encryption at rest, key-custody options, PKCS#11 plans, destructive-op monitoring, and where the inventory-integrity key lives |
 | [OpenBao Transit-engine CA key](docs/openbao-transit.md) | Delegating CA key custody to OpenBao |
 | [Deploying with Helm](docs/helm-chart.md) | The `vx-cadno` chart: installation, TLS passthrough, ingress and Gateway API, monitoring |
 | [Kubernetes export](docs/kubernetes-export.md) | Publishing the CA cert and CRL into Secrets and ConfigMaps |

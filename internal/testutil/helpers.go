@@ -30,6 +30,7 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"time"
@@ -97,40 +98,55 @@ func GenerateTestCA() ([]byte, []byte, []byte, error) {
 	return keyPEM, certPEM, crlPEM, nil
 }
 
-// GenerateTestCAECDSA generates a P-256 ECDSA CA for testing purposes.
-// Returns PEM-encoded Key (EC PRIVATE KEY), Cert, and empty CRL.
-func GenerateTestCAECDSA() ([]byte, []byte, []byte, error) {
+// generateECDSACA generates a P-256 key and a self-signed CA certificate for it.
+// Returns the key, its PEM encoding (EC PRIVATE KEY), and the certificate.
+func generateECDSACA(subject pkix.Name, notBefore, notAfter time.Time, usage x509.KeyUsage) (*ecdsa.PrivateKey, []byte, *x509.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("generating the CA key: %w", err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("encoding the CA key: %w", err)
+	}
+	pubDER, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("encoding the public key: %w", err)
+	}
+	subjectKeyID := sha1.Sum(pubDER)
+	serialNumber, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("generating the serial number: %w", err)
 	}
 
-	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serialNumber, _ := rand.Int(rand.Reader, serialNumberLimit)
-
-	pubDER, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
-	subjectKeyID := sha1.Sum(pubDER)
-
 	template := &x509.Certificate{
-		SerialNumber: serialNumber,
-		Subject: pkix.Name{
-			CommonName:   "Puppet CA: Test ECDSA",
-			Organization: []string{"Puppet Test"},
-		},
-		NotBefore:             time.Now().Add(-1 * time.Hour),
-		NotAfter:              time.Now().Add(1 * time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		SerialNumber:          serialNumber,
+		Subject:               subject,
+		NotBefore:             notBefore,
+		NotAfter:              notAfter,
+		KeyUsage:              usage,
 		BasicConstraintsValid: true,
 		IsCA:                  true,
 		SubjectKeyId:          subjectKeyID[:],
 	}
-
 	certBytes, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("creating the CA certificate: %w", err)
 	}
-
 	cert, err := x509.ParseCertificate(certBytes)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("parsing the CA certificate: %w", err)
+	}
+	return key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), cert, nil
+}
+
+// GenerateTestCAECDSA generates a P-256 ECDSA CA for testing purposes.
+// Returns PEM-encoded Key (EC PRIVATE KEY), Cert, and empty CRL.
+func GenerateTestCAECDSA() ([]byte, []byte, []byte, error) {
+	key, keyPEM, cert, err := generateECDSACA(
+		pkix.Name{CommonName: "Puppet CA: Test ECDSA", Organization: []string{"Puppet Test"}},
+		time.Now().Add(-1*time.Hour), time.Now().Add(1*time.Hour),
+		x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign|x509.KeyUsageCRLSign)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -145,12 +161,7 @@ func GenerateTestCAECDSA() ([]byte, []byte, []byte, error) {
 		return nil, nil, nil, err
 	}
 
-	keyDER, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certBytes})
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
 	crlPEM := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: crlBytes})
 
 	return keyPEM, certPEM, crlPEM, nil

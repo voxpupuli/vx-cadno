@@ -87,6 +87,10 @@ var _ = Describe("MySQL database that has never been used", func() {
 })
 
 var _ = Describe("MySQL PutGetDelete", func() {
+	It("round-trips the root key blob", func() {
+		expectRootKeyRoundTrip(newMySQLBackend())
+	})
+
 	It("puts, gets, overwrites, and deletes a blob", func() {
 		b := newMySQLBackend()
 		ctx := context.Background()

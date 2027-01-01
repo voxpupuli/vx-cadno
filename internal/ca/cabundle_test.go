@@ -26,6 +26,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -289,6 +290,9 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			store = storage.New(GinkgoT().TempDir())
 			myCA = ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.example.com")
 			myCA.CAKeyConfig = ca.KeyConfig{Algo: ca.KeyAlgoECDSA, Size: 256}
+			if slices.Contains(CurrentSpecReport().Labels(), testutil.SingleTierLabel) {
+				Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.example.com")).To(Succeed())
+			}
 			Expect(myCA.Init(ctx)).To(Succeed())
 		})
 
@@ -337,6 +341,34 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 			Expect(out.PEM).To(BeNil())
 		})
 
+		It("re-signs its own CRL and keeps the root's on a two-tier bootstrap", func() {
+			_, err := myCA.Generate(ctx, "node1.test", nil)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(myCA.Revoke(ctx, "node1.test")).To(Equal(1))
+			bundlePEM, err := store.GetCACert(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			bundle, err := ca.ParseCABundle(bundlePEM)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(bundle).To(HaveLen(2))
+			blob, err := store.GetCRL(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			before, err := ca.DecodeCRLChain(blob)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(before).To(HaveLen(2))
+
+			out, err := ca.ResignStoredCRL(ctx, store, bundle, myCA.CAKey, time.Hour)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(out.Dropped).To(BeEmpty())
+			Expect(out.Superseded).To(BeZero())
+			after, err := ca.DecodeCRLChain(out.PEM)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(after).To(HaveLen(2))
+			Expect(after[0].CheckSignatureFrom(bundle[0])).To(Succeed())
+			Expect(after[0].Number.Cmp(before[0].Number)).To(Equal(1))
+			Expect(after[0].RevokedCertificateEntries).To(HaveLen(1))
+			Expect(after[1].Raw).To(Equal(before[1].Raw))
+		})
+
 		It("re-signs a stored CRL that has no CRL number", func() {
 			key, ok := myCA.CAKey.(*ecdsa.PrivateKey)
 			Expect(ok).To(BeTrue())
@@ -356,7 +388,7 @@ var _ = Describe("CA bundle parsing and ordering", func() {
 
 		// Neither the CRL nor a signer known only by its public key has a key
 		// identifier, and two absent ones must not count as the same.
-		It("drops another CA's CRL that has no key identifier", func() {
+		It("drops another CA's CRL that has no key identifier", Label(testutil.SingleTierLabel), func() {
 			Expect(store.GetCAPubKey(ctx)).NotTo(BeEmpty())
 			own, err := store.GetCRL(ctx)
 			Expect(err).NotTo(HaveOccurred())

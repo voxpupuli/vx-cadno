@@ -110,6 +110,12 @@ func newBackend(cli *clientv3.Client, prefix string) *EtcdBackend {
 }
 
 var _ = Describe("EtcdBackendPutGetDelete", func() {
+	It("round-trips the root key blob", func() {
+		cli, stop := startEmbeddedEtcd()
+		defer stop()
+		expectRootKeyRoundTrip(newBackend(cli, "/rootkey"))
+	})
+
 	It("puts, gets, and deletes blobs", func() {
 		cli, stop := startEmbeddedEtcd()
 		defer stop()

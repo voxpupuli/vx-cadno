@@ -83,6 +83,16 @@ func (o *OverlayBackend) EnsureReady(ctx context.Context) error {
 	return nil
 }
 
+// refuseBrokenRootKeyOverride is refuseBrokenKeyLink for an overridden root
+// key, whose path vx-cadno chose. A ca_cert_file or ca_key_file link leading
+// nowhere reads as absent, as it did before there was a root key.
+func refuseBrokenRootKeyOverride(key, p string) error {
+	if key != KeyCARootKey {
+		return nil
+	}
+	return refuseBrokenKeyLink(key, p)
+}
+
 // Get reads an overridden key from its local file (returning fs.ErrNotExist
 // when absent) or delegates to the base backend.
 func (o *OverlayBackend) Get(ctx context.Context, key string) ([]byte, error) {
@@ -90,6 +100,9 @@ func (o *OverlayBackend) Get(ctx context.Context, key string) ([]byte, error) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
+				if lerr := refuseBrokenRootKeyOverride(key, p); lerr != nil {
+					return nil, lerr
+				}
 				return nil, &fs.PathError{Op: "get", Path: key, Err: fs.ErrNotExist}
 			}
 			return nil, err
@@ -103,6 +116,9 @@ func (o *OverlayBackend) Get(ctx context.Context, key string) ([]byte, error) {
 // kind for permissions, or delegates to the base backend.
 func (o *OverlayBackend) Put(ctx context.Context, key string, data []byte, kind BlobKind) error {
 	if p, ok := o.overrides[key]; ok {
+		if err := refuseBrokenRootKeyOverride(key, p); err != nil {
+			return err
+		}
 		if err := os.MkdirAll(filepath.Dir(p), DirPerm); err != nil {
 			return err
 		}
@@ -115,6 +131,9 @@ func (o *OverlayBackend) Put(ctx context.Context, key string, data []byte, kind 
 // fs.ErrNotExist when absent; otherwise delegates.
 func (o *OverlayBackend) Delete(ctx context.Context, key string) error {
 	if p, ok := o.overrides[key]; ok {
+		if err := refuseBrokenRootKeyOverride(key, p); err != nil {
+			return err
+		}
 		if err := os.Remove(p); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return &fs.PathError{Op: "delete", Path: key, Err: fs.ErrNotExist}
@@ -134,7 +153,7 @@ func (o *OverlayBackend) Exists(ctx context.Context, key string) (bool, error) {
 			return true, nil
 		}
 		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
+			return false, refuseBrokenRootKeyOverride(key, p)
 		}
 		return false, err
 	}
@@ -188,15 +207,15 @@ func (o *OverlayBackend) Path(key string) string {
 }
 
 // CAKeyFile forwards to the base backend's, so that CheckKeyPermissions still
-// finds a filesystem CA key when only other keys (ca_cert_file, say) are
-// overridden. An overridden CA key is not reported: it is the configured file,
-// not one the cadir holds.
-func (o *OverlayBackend) CAKeyFile() string {
-	if _, ok := o.overrides[KeyCAKey]; ok {
+// finds a filesystem CA or root key when only other keys (ca_cert_file, say)
+// are overridden. An overridden key is not reported: it is the configured
+// file, not one the cadir holds.
+func (o *OverlayBackend) CAKeyFile(key string) string {
+	if _, ok := o.overrides[key]; ok {
 		return ""
 	}
 	if f, ok := o.base.(caKeyFiler); ok {
-		return f.CAKeyFile()
+		return f.CAKeyFile(key)
 	}
 	return ""
 }
@@ -209,18 +228,21 @@ func (o *OverlayBackend) BaseDir() string {
 	return ""
 }
 
-// KeyFilePaths implements KeyFileLister by delegating, plus the CA key override
-// if there is one. collectOverrides populates only KeyCACert and KeyCAKey, and
-// of those only the key is material worth checking — ca_key_file is a local file
-// the operator pointed the CA key at, which is exactly what this check is for.
+// KeyFilePaths implements KeyFileLister by delegating, plus the CA key and root
+// key overrides if there are any. collectOverrides populates only KeyCACert,
+// KeyCAKey and KeyCARootKey, and of those only the keys are material worth
+// checking — ca_key_file is a local file the operator pointed the CA key at,
+// and the root key sits beside it, which is exactly what this check is for.
 // The base's own files still hold whatever was not overridden.
 func (o *OverlayBackend) KeyFilePaths() []string {
 	var paths []string
 	if l, ok := asKeyFileLister(o.base); ok {
 		paths = append(paths, l.KeyFilePaths()...)
 	}
-	if p, ok := o.overrides[KeyCAKey]; ok {
-		paths = append(paths, p)
+	for _, key := range []string{KeyCAKey, KeyCARootKey} {
+		if p, ok := o.overrides[key]; ok {
+			paths = append(paths, p)
+		}
 	}
 	return paths
 }
@@ -228,8 +250,8 @@ func (o *OverlayBackend) KeyFilePaths() []string {
 // Unwrap returns the wrapped base backend, letting capability checks that
 // don't have their own OverlayBackend forwarding method (e.g. InventoryStore)
 // see through the wrapper to the concrete backend beneath it. Overriding only
-// KeyCACert/KeyCAKey never touches the inventory, so it is always correct for
-// such a check to consult base directly.
+// the CA certificate and keys never touches the inventory, so it is always
+// correct for such a check to consult base directly.
 func (o *OverlayBackend) Unwrap() Backend {
 	return o.base
 }

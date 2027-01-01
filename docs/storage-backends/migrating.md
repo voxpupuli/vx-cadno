@@ -117,7 +117,8 @@ Notes:
     Unless the destination already had a key, its first start mints one, finds
     that the value does not match, and refuses to start with an inventory
     integrity error. See [`rebuild-inventory-hmac`](../operator-cli.md#rebuild-inventory-hmac-re-asserting-inventory-integrity).
-- **The CA key is written as `--dest-config` says.**
+- **The CA key is written as `--dest-config` says**, and so is a root key, when
+  the source stores one.
   - With `encrypt_ca_key` set there, it is encrypted under the destination's
     `ca_key_passphrase_file` (or `VX_CADNO_KEY_PASSPHRASE`).
   - An encrypted source key is decrypted with the source's passphrase and
@@ -132,6 +133,10 @@ Notes:
     encrypted. See [encrypting a key that already
     exists](../ca-key-security.md#encrypting-a-key-that-already-exists) for doing
     it this way.
+- **`--force` does not delete.** A root key already in the destination stays
+  there when the source has none. Remove it yourself if it belongs to the
+  hierarchy you replaced; see [where the keys
+  live](ca-files.md#removing-an-orphaned-ca-key).
 - **Re-runnable.** The copy is idempotent per item; an interrupted run can be
   repeated (with `--force` if a partial copy already landed).
 - Use `--verbose` to log each item as it is copied.

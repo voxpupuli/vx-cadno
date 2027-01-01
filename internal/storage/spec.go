@@ -25,6 +25,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/voxpupuli/vx-cadno/internal/outpath"
 )
 
 // BackendKind identifies which backend implementation to construct.
@@ -291,7 +293,12 @@ func NewServiceFromSpec(spec BackendSpec) (*StorageService, error) {
 		return nil, fmt.Errorf("unknown storage backend kind %q", spec.Kind)
 	}
 
-	if overrides := collectOverrides(spec); len(overrides) > 0 {
+	overrides, err := collectOverrides(spec)
+	if err != nil {
+		_ = backend.Close()
+		return nil, err
+	}
+	if len(overrides) > 0 {
 		ov, err := NewOverlayBackend(backend, overrides)
 		if err != nil {
 			_ = backend.Close()
@@ -303,17 +310,56 @@ func NewServiceFromSpec(spec BackendSpec) (*StorageService, error) {
 	return NewWithBackend(backend, localPrivKeyDir), nil
 }
 
+// RootKeyPathBeside returns where the root key is kept when the CA key is at
+// caKeyFile, a non-empty ca_key_file.
+func RootKeyPathBeside(caKeyFile string) string {
+	return filepath.Join(filepath.Dir(caKeyFile), RootKeyFileName)
+}
+
 // collectOverrides builds the logical-key → local-path map from the spec's
-// optional override fields. Empty paths are dropped.
-func collectOverrides(spec BackendSpec) map[string]string {
+// optional override fields. Empty paths are dropped. It refuses a
+// configuration under which the root key, written beside CAKeyFile, would be
+// the same file as CAKeyFile or CACertFile.
+func collectOverrides(spec BackendSpec) (map[string]string, error) {
 	out := map[string]string{}
 	if spec.CACertFile != "" {
 		out[KeyCACert] = spec.CACertFile
 	}
 	if spec.CAKeyFile != "" {
+		if filepath.Base(spec.CAKeyFile) == RootKeyFileName {
+			return nil, fmt.Errorf("ca_key_file %s: vx-cadno keeps the root key as %s beside ca_key_file, "+
+				"so the CA key needs a different file name", spec.CAKeyFile, RootKeyFileName)
+		}
 		out[KeyCAKey] = spec.CAKeyFile
+		// The root key goes beside it, so that a key kept out of the backend
+		// does not have its issuer's key put there.
+		out[KeyCARootKey] = RootKeyPathBeside(spec.CAKeyFile)
+		if err := checkRootKeyPath(spec, out[KeyCARootKey]); err != nil {
+			return nil, err
+		}
 	}
-	return out
+	return out, nil
+}
+
+// checkRootKeyPath refuses a CACertFile that is rootKey, the path derived from
+// spec.CAKeyFile.
+func checkRootKeyPath(spec BackendSpec, rootKey string) error {
+	if spec.CACertFile == "" {
+		return nil
+	}
+	root, err := outpath.Resolve(rootKey)
+	if err != nil {
+		return fmt.Errorf("resolving the root key path %s: %w", rootKey, err)
+	}
+	cert, err := outpath.Resolve(spec.CACertFile)
+	if err != nil {
+		return fmt.Errorf("resolving ca_cert_file %s: %w", spec.CACertFile, err)
+	}
+	if cert == root {
+		return fmt.Errorf("ca_cert_file %s: vx-cadno keeps the root key there, as %s beside ca_key_file, "+
+			"so the CA certificate bundle needs a different path", spec.CACertFile, RootKeyFileName)
+	}
+	return nil
 }
 
 func loadEtcdTLS(spec EtcdSpec) (*tls.Config, error) {
