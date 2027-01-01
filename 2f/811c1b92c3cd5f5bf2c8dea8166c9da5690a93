@@ -1,0 +1,39 @@
+cmd/vx-cadno/runtime.go
+  s_da5c037d1bef4c::t_3e8fe7237d3bc1 278-279,327-332
+cmd/vx-cadno/exportrootkey.go
+  s_da5c037d1bef4c::t_56090a114c9fc7 123,231-232
+internal/ca/keyenc.go
+  s_da5c037d1bef4c::t_1f7c2084295b73 31,460,486-499,508,510,513-515,524,548,550
+cmd/vx-cadno-ctl/setup_test.go
+  s_da5c037d1bef4c::t_bd6857f15f3539 569
+  s_da5c037d1bef4c::t_2171fd132c317c 264,271,273-274,536-537,567-568
+cmd/vx-cadno/keyperms_test.go
+  s_da5c037d1bef4c::t_d109b4745b4173 29
+  s_da5c037d1bef4c::t_2171fd132c317c 775-786
+cmd/vx-cadno/exportrootkey_test.go
+  s_da5c037d1bef4c::t_2171fd132c317c 347-349,690-691,710,712-715
+internal/ca/keyenc_test.go
+  s_da5c037d1bef4c::t_cba652e339f3f5 382,388
+  s_da5c037d1bef4c::t_25321f8af3d4b8 467
+  s_da5c037d1bef4c::t_2171fd132c317c 34,444-466
+docs/ca-key-security.md
+  s_da5c037d1bef4c::t_59425f14b20022 954-957
+cmd/vx-cadno-ctl/main.go
+  s_da5c037d1bef4c::t_211f93f971279e 929,1008-1010
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2f811c1b92c3cd5f5bf2c8dea8166c9da5690a93",
+  "prompts": {},
+  "sessions": {
+    "s_da5c037d1bef4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5fc8e4d9-324f-4489-a800-7f1ed1b287ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
