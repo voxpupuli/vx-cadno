@@ -29,6 +29,7 @@ import (
 	"github.com/voxpupuli/vx-cadno/internal/api"
 	"github.com/voxpupuli/vx-cadno/internal/ca"
 	"github.com/voxpupuli/vx-cadno/internal/storage"
+	"github.com/voxpupuli/vx-cadno/internal/testutil"
 )
 
 // `puppetserver ca` asks GET /status/v1/simple/ca, with no client certificate,
@@ -98,6 +99,7 @@ var _ = Describe("Simple status endpoints", func() {
 		func(path string) {
 			store := storage.New(GinkgoT().TempDir())
 			held := ca.New(store, ca.AutosignConfig{Mode: "off"}, "puppet.test")
+			Expect(testutil.SeedSingleTierCA(ctx, store, "puppet.test")).To(Succeed())
 			Expect(held.Init(ctx)).To(Succeed())
 			Expect(held.HoldReadinessForUpstreamChain(ctx)).To(BeTrue(), "precondition")
 			uninitialised := ca.New(storage.New(GinkgoT().TempDir()), ca.AutosignConfig{Mode: "off"}, "puppet.test")
