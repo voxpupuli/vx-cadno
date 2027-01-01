@@ -1,0 +1,21 @@
+internal/ca/keyenc.go
+  s_da5c037d1bef4c::t_7403f7f832b562 74,76,80,89-90
+internal/ca/keyenc_test.go
+  s_da5c037d1bef4c::t_7403f7f832b562 219,405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e6e0bc8bc14a7dcd3f0da6d40a29584d2511227b",
+  "prompts": {},
+  "sessions": {
+    "s_da5c037d1bef4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5fc8e4d9-324f-4489-a800-7f1ed1b287ac",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "LLM (riotbox) <llm@riotbox>"
+    }
+  }
+}
