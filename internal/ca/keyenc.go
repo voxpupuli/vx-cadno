@@ -71,13 +71,13 @@ type KeyPassphraseConfig struct {
 	// PassphraseFile is a path to a file containing the passphrase (its first line,
 	// taken verbatim -- see readPassphraseFile).
 	PassphraseFile string
-	// PassphraseEnvVar is the name of the environment variable holding the passphrase.
+	// EnvVarName is the name of the environment variable holding the passphrase.
 	// Defaults to DefaultPassphraseEnvVar.
-	PassphraseEnvVar string
+	EnvVarName string
 }
 
 // DefaultPassphraseEnvVar is the variable the passphrase is read from when
-// KeyPassphraseConfig.PassphraseEnvVar is empty.
+// KeyPassphraseConfig.EnvVarName is empty.
 const DefaultPassphraseEnvVar = "VX_CADNO_KEY_PASSPHRASE" //nolint:gosec // G101: the name of the variable holding the passphrase, not a passphrase
 
 // EnvVar returns the name of the environment variable the passphrase is read
@@ -86,8 +86,8 @@ const DefaultPassphraseEnvVar = "VX_CADNO_KEY_PASSPHRASE" //nolint:gosec // G101
 // Exported so the launcher withholds from the frontend exactly the variable
 // this package reads, rather than its own copy of the name.
 func (cfg KeyPassphraseConfig) EnvVar() string {
-	if cfg.PassphraseEnvVar != "" {
-		return cfg.PassphraseEnvVar
+	if cfg.EnvVarName != "" {
+		return cfg.EnvVarName
 	}
 	return DefaultPassphraseEnvVar
 }

@@ -216,7 +216,7 @@ var _ = Describe("Key encryption", func() {
 		It("reads the variable EnvVar names when another name is configured", func() {
 			// The launcher withholds cfg.EnvVar() from the frontend, so the
 			// variable resolved here and the one withheld there must be one.
-			cfg := KeyPassphraseConfig{PassphraseEnvVar: "SITE_CA_KEY_PASSPHRASE"}
+			cfg := KeyPassphraseConfig{EnvVarName: "SITE_CA_KEY_PASSPHRASE"}
 			GinkgoT().Setenv(cfg.EnvVar(), "custom-secret")
 
 			pp, err := resolvePassphrase(cfg, tmpDir, needEncryptConfigured)
@@ -402,7 +402,7 @@ var _ = Describe("Key encryption", func() {
 			Expect(cfg.EnvVar()).To(Equal(want))
 		},
 		Entry("defaults to VX_CADNO_KEY_PASSPHRASE", KeyPassphraseConfig{}, "VX_CADNO_KEY_PASSPHRASE"),
-		Entry("names a configured variable", KeyPassphraseConfig{PassphraseEnvVar: "SITE_CA_KEY_PASSPHRASE"}, "SITE_CA_KEY_PASSPHRASE"),
+		Entry("names a configured variable", KeyPassphraseConfig{EnvVarName: "SITE_CA_KEY_PASSPHRASE"}, "SITE_CA_KEY_PASSPHRASE"),
 	)
 
 	Describe("ReadRootKeyPassphrase", func() {
