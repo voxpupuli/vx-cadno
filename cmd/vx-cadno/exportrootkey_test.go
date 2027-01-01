@@ -344,6 +344,9 @@ var _ = Describe("vx-cadno export-root-key", func() {
 			Entry("a missing passphrase file", "no such file", func() []string {
 				return []string{"--out-passphrase-file", filepath.Join(outDir, "missing")}
 			}),
+			Entry("the passphrase in place of its file", "no such file", func() []string {
+				return []string{"--out-passphrase-file", "secret"}
+			}),
 			Entry("an empty passphrase file name", "no such file", func() []string {
 				return []string{"--out-passphrase-file", ""}
 			}),
@@ -684,7 +687,8 @@ var _ = Describe("vx-cadno export-root-key", func() {
 					const byHand = "Remove or replace the stored key by hand: " +
 						`see "A stored root key that cannot be read" in docs/operator-cli.md`
 					if source != "" {
-						expected = And(expected, ContainSubstring("Check its source: "+source), Not(ContainSubstring(byHand)))
+						expected = And(expected, ContainSubstring("Check its source: "+source), Not(ContainSubstring(byHand)),
+							Not(ContainSubstring("hunter2")))
 					} else {
 						// No passphrase opens the key, so none is asked for.
 						expected = And(expected, ContainSubstring(byHand), Not(ContainSubstring("Check its source")),
@@ -703,8 +707,12 @@ var _ = Describe("vx-cadno export-root-key", func() {
 				Entry("the wrong passphrase in the file", func() ([]byte, string) {
 					mine := passphraseFile("mine")
 					writeConfig("ca_key_passphrase_file: " + mine + "\n")
-					return swapKey(passphraseFile("theirs")), `the file "` + mine + `", named by ca_key_passphrase_file`
+					return swapKey(passphraseFile("theirs")), "the file named by ca_key_passphrase_file"
 				}, "decryption failed"),
+				Entry("the passphrase in place of its file", func() ([]byte, string) {
+					writeConfig("ca_key_passphrase_file: hunter2\n")
+					return swapKey(passphraseFile("theirs")), "the file named by ca_key_passphrase_file"
+				}, "no such file"),
 				Entry("the wrong passphrase in the environment", func() ([]byte, string) {
 					setEnv(ca.DefaultPassphraseEnvVar, "mine")
 					return swapKey(passphraseFile("theirs")), "the environment variable " + ca.DefaultPassphraseEnvVar

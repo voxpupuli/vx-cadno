@@ -275,7 +275,8 @@ func preflightInstanceLock(ctx context.Context, cfg *serverConfig) error {
 // Lstat/Stat and never opens it, and KeyPermWarning carries only Path, Mode,
 // Unreadable and Err -- so no file contents exist anywhere in the flow to leak.
 // Naming the file is the whole point of the message, since the operator has to
-// chmod it.
+// chmod it. A path that could not be checked is named by its setting instead:
+// it may be a passphrase set there by mistake.
 //
 // Dismissed per alert (#62, #64-#67, all "false positive") rather than excluded
 // by rule in .github/codeql/codeql-config.yml. That file excludes
@@ -323,6 +324,12 @@ func preflightKeyMaterial(ctx context.Context, cfg *serverConfig, role string) (
 	defer func() { _ = rt.Close() }()
 
 	warnings := rt.Store.CheckKeyPermissions(cfg.CAKeyPassphraseFile)
+	for i := range warnings {
+		// Nothing shows that an unreadable path is a path: see PassphraseFileError.
+		if w := &warnings[i]; w.Unreadable && w.Path == cfg.CAKeyPassphraseFile {
+			w.Path, w.Err = "ca_key_passphrase_file", ca.PassphraseFileError(w.Err)
+		}
+	}
 	if err := refuseOnKeyPermissions(warnings, cfg.InsecureAllowWorldReadableKeys); err != nil {
 		return warnings, err
 	}

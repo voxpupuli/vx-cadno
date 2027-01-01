@@ -28,6 +28,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -456,7 +457,7 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 	if cfg.PassphraseFile != "" {
 		pp, err := readPassphraseFile(cfg.PassphraseFile)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s %s: %w", need.fileReadLabel(), cfg.PassphraseFile, err)
+			return nil, fmt.Errorf("reading %s: %w", need.fileReadLabel(), err)
 		}
 		return pp, nil
 	}
@@ -482,6 +483,20 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 		"against a copied backup, disk image or snapshot", need.because(), need.fileSetting(), envVar)
 }
 
+// PassphraseFileError returns err, from opening or checking the file a
+// passphrase setting names, without the file name that an fs.PathError carries.
+// An operator may have set the passphrase itself where the path belongs, and
+// then that name is the passphrase, on its way to a log. Callers name the
+// setting instead. It still matches the cause, such as fs.ErrNotExist.
+func PassphraseFileError(err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return fmt.Errorf("%w (the setting's value is not shown, in case it is the passphrase and not a path)",
+			pathErr.Err)
+	}
+	return err
+}
+
 // readPassphraseFile reads a passphrase from a file, using the first line.
 //
 // "First line" means up to the first CR or LF, and nothing else is removed: a
@@ -490,14 +505,14 @@ func resolvePassphrase(cfg KeyPassphraseConfig, caDir string, need passphraseNee
 func readPassphraseFile(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, PassphraseFileError(err)
 	}
-	return firstLinePassphrase(path, data)
+	return firstLinePassphrase(data)
 }
 
-// firstLinePassphrase returns the passphrase in data, the contents of path,
-// under the rule readPassphraseFile documents.
-func firstLinePassphrase(path string, data []byte) ([]byte, error) {
+// firstLinePassphrase returns the passphrase in data, the contents of a
+// passphrase file, under the rule readPassphraseFile documents.
+func firstLinePassphrase(data []byte) ([]byte, error) {
 	// First line only. Not trimmed -- see readPassphraseFile.
 	for i, b := range data {
 		if b == '\n' || b == '\r' {
@@ -506,7 +521,7 @@ func firstLinePassphrase(path string, data []byte) ([]byte, error) {
 		}
 	}
 	if len(data) == 0 {
-		return nil, fmt.Errorf("passphrase file %s is empty", path)
+		return nil, errors.New("the passphrase file is empty")
 	}
 	return data, nil
 }
@@ -530,9 +545,9 @@ func ReadRootKeyPassphrase(ctx context.Context, path string, caKey KeyPassphrase
 	defer cancel()
 	data, err := boundedfile.Read(ctx, path, maxRootKeyPassphraseFileBytes)
 	if err != nil {
-		return nil, err
+		return nil, PassphraseFileError(err)
 	}
-	passphrase, err := firstLinePassphrase(path, data)
+	passphrase, err := firstLinePassphrase(data)
 	if err != nil {
 		return nil, err
 	}

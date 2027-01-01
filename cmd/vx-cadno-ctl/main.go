@@ -926,7 +926,7 @@ func newSetupCmd() *cobra.Command {
 				if encryptRootKey {
 					if rootKeyPassphrase, err = ca.ReadRootKeyPassphrase(cmd.Context(), rootKeyPassphraseFile,
 						ca.KeyPassphraseConfig{PassphraseFile: passphraseFile}); err != nil {
-						return fmt.Errorf("reading --root-key-passphrase-file %q: %w", rootKeyPassphraseFile, err)
+						return fmt.Errorf("reading --root-key-passphrase-file: %w", err)
 					}
 				}
 			case encryptRootKey || rootKeyUnencrypted:
@@ -1005,8 +1005,9 @@ func newSetupCmd() *cobra.Command {
 			// Before the CRL is read back: this may be the only copy of the key,
 			// so a failure below must not leave it unmentioned.
 			if encryptRootKey {
-				fmt.Printf("Root key written to %s, encrypted under the passphrase in %q. Move it offline, and keep "+
-					"that passphrase apart from it: nothing opens the file without it.\n", rootKeyPath, rootKeyPassphraseFile)
+				fmt.Printf("Root key written to %s, encrypted under the passphrase in the file given to "+
+					"--root-key-passphrase-file. Move it offline, and keep that passphrase apart from it: nothing "+
+					"opens the file without it.\n", rootKeyPath)
 			} else {
 				fmt.Printf("Root key written to %s, unencrypted: anyone who can read it holds the root key. "+
 					"Move it offline.\n", rootKeyPath)

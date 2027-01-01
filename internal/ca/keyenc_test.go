@@ -31,6 +31,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -378,13 +379,13 @@ var _ = Describe("Key encryption", func() {
 		// Each caller names the flag or setting its operator actually used.
 		// The server's needs keep the flag's name because setup, which has
 		// that flag, reaches them through Init.
-		DescribeTable("names the passphrase file's source when it cannot be read",
+		DescribeTable("names the passphrase file's source, and not its value, when it cannot be read",
 			func(need passphraseNeed, label string) {
 				missing := filepath.Join(tmpDir, "no-such-passphrase")
 
 				_, err := resolvePassphrase(KeyPassphraseConfig{PassphraseFile: missing}, tmpDir, need)
 
-				Expect(err).To(MatchError(ContainSubstring("reading " + label + " " + missing + ":")))
+				Expect(err).To(MatchError(And(ContainSubstring("reading "+label+": "), Not(ContainSubstring(missing)))))
 			},
 			Entry("encrypt_ca_key on the server or setup", needEncryptConfigured, "--ca-key-passphrase-file"),
 			Entry("an encrypted stored key", needStoredKeyEncrypted, "--ca-key-passphrase-file"),
@@ -439,6 +440,30 @@ var _ = Describe("Key encryption", func() {
 			Entry("a line ending in CR alone", "secret\r", "carriage return"),
 			Entry("a CR within the line", "sec\rret\n", "carriage return"),
 		)
+
+		// An operator may put the passphrase where its file's path belongs.
+		DescribeTable("never repeats the setting's value when it cannot read the file",
+			func(value string, want error) {
+				_, resolveErr := resolvePassphrase(KeyPassphraseConfig{PassphraseFile: value}, "", needStoredKeyEncrypted)
+				_, rootErr := ReadRootKeyPassphrase(context.Background(), value, KeyPassphraseConfig{})
+				for _, err := range []error{resolveErr, rootErr} {
+					Expect(err).To(MatchError(want))
+					Expect(err).To(MatchError(And(
+						ContainSubstring("value is not shown"), Not(ContainSubstring("hunter2")))))
+				}
+				Expect(resolveErr).To(MatchError(ContainSubstring("--ca-key-passphrase-file")), "the setting to correct")
+			},
+			Entry("a passphrase", "hunter2", os.ErrNotExist),
+			Entry("one too long to be a file name", strings.Repeat("hunter2", 40), syscall.ENAMETOOLONG),
+			Entry("one with a NUL byte", "hunter2\x00", syscall.EINVAL),
+		)
+
+		It("does not repeat the setting's value for an empty file", func() {
+			path := filepath.Join(GinkgoT().TempDir(), "passphrase")
+			Expect(os.WriteFile(path, nil, 0o600)).To(Succeed())
+			_, err := resolvePassphrase(KeyPassphraseConfig{PassphraseFile: path}, "", needStoredKeyEncrypted)
+			Expect(err).To(MatchError(And(ContainSubstring("is empty"), Not(ContainSubstring(path)))))
+		})
 
 		It("refuses a missing file", func() {
 			_, err := ReadRootKeyPassphrase(context.Background(), filepath.Join(GinkgoT().TempDir(), "missing"), KeyPassphraseConfig{})

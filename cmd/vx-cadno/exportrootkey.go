@@ -120,7 +120,7 @@ On the filesystem and sqlite backends, stop vx-cadno first.`,
 			if encrypt {
 				dest.passphrase, err = ca.ReadRootKeyPassphrase(ctx, passphraseFile, keyPassphraseConfig(cfg))
 				if err != nil {
-					return fmt.Errorf("reading --out-passphrase-file %q: %w", passphraseFile, err)
+					return fmt.Errorf("reading --out-passphrase-file: %w", err)
 				}
 			}
 			reportResolvedConfig(w, resolvedCfgFile, cfg)
@@ -228,8 +228,8 @@ func unreadableRootKeyError(myCA *ca.CA, store *storage.StorageService, encrypte
 			"read\" in docs/operator-cli.md", err)
 	}
 	source := "the environment variable " + myCA.KeyPassphrase.EnvVar()
-	if file := myCA.KeyPassphrase.PassphraseFile; file != "" {
-		source = fmt.Sprintf("the file %q, named by ca_key_passphrase_file", file)
+	if myCA.KeyPassphrase.PassphraseFile != "" {
+		source = "the file named by ca_key_passphrase_file"
 	}
 	return fmt.Errorf("%w\nThe key is encrypted under the CA key passphrase. Check its source: %s", err, source)
 }

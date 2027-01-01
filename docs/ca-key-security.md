@@ -951,6 +951,10 @@ would have to live beside the key it protects. Encryption at rest is protection
 against a copied backup, disk image or snapshot. A copy of the cadir would then
 carry the ciphertext and the passphrase together.
 
+If the file cannot be read, the error names the setting but not its value. The
+passphrase may have been set there by mistake, in place of the file's path, and
+errors end up in logs.
+
 A passphrase file readable by every local account makes vx-cadno **refuse to
 start** as well, whichever backend you run: it unlocks the encrypted key, so
 world access to it is world access to the key. Group access is reported and does

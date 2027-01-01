@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -769,6 +770,18 @@ var _ = Describe("the server's own startup, on key-material permissions", func()
 		Expect(err).To(MatchError(ContainSubstring("refusing to start")),
 			"a world-readable passphrase file unlocks the key, so it is refused like the key")
 		Expect(err).To(MatchError(ContainSubstring(passPath)), "and the refusal names it")
+	})
+
+	It("does not repeat ca_key_passphrase_file when it cannot be checked", func() {
+		// Too long for a file name, as a passphrase put there by mistake can be:
+		// the check then fails with something other than "not found".
+		cfg := &serverConfig{CADir: GinkgoT().TempDir(), CAKeyPassphraseFile: strings.Repeat("hunter2", 40)}
+
+		warnings, err := preflightKeyMaterial(context.Background(), cfg, "")
+
+		Expect(err).To(MatchError(And(
+			ContainSubstring("could not be read (ca_key_passphrase_file: "), Not(ContainSubstring("hunter2")))))
+		Expect(fmt.Sprintf("%+v", warnings)).NotTo(ContainSubstring("hunter2"), "the findings are logged as well")
 	})
 
 	// The placement argument, driven rather than assumed. preflightKeyMaterial's

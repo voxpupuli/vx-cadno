@@ -261,17 +261,17 @@ var _ = Describe("setup subcommand output", func() {
 // shared with the server. It has to name the flag setup was given, not the
 // server's setting.
 var _ = Describe("setup subcommand passphrase file", func() {
-	It("names --ca-key-passphrase-file when the file cannot be read", func() {
+	It("names --ca-key-passphrase-file, and not its value, when the file cannot be read", func() {
 		saveCtlGlobals()
 		clearCtlEnv()
 		cfg := writeTempCtlConfig("")
 		GinkgoT().Setenv(ca.DefaultPassphraseEnvVar, "")
-		missing := filepath.Join(GinkgoT().TempDir(), "no-such-passphrase")
 
 		_, err := captureStdout([]string{"setup", "--config", cfg, "--cadir", GinkgoT().TempDir(),
-			"--encrypt-ca-key", "--ca-key-passphrase-file", missing})
+			"--encrypt-ca-key", "--ca-key-passphrase-file", "hunter2"})
 
-		Expect(err).To(MatchError(ContainSubstring("reading --ca-key-passphrase-file " + missing)))
+		Expect(err).To(MatchError(And(
+			ContainSubstring("reading --ca-key-passphrase-file: no such file"), Not(ContainSubstring("hunter2")))))
 	})
 })
 
@@ -533,7 +533,8 @@ var _ = Describe("setup subcommand root key", func() {
 		Expect(os.ReadFile(filepath.Join(caDir, "ca_key.pem"))).To(ContainSubstring("BEGIN ENCRYPTED PRIVATE KEY"))
 
 		Expect(out).To(And(
-			ContainSubstring("encrypted under the passphrase in "+strconv.Quote(rootPass)),
+			ContainSubstring("encrypted under the passphrase in the file given to --root-key-passphrase-file"),
+			Not(ContainSubstring(rootPass)),
 			ContainSubstring("Move it offline"),
 			Not(ContainSubstring("unencrypted"))))
 	})
@@ -562,6 +563,9 @@ var _ = Describe("setup subcommand root key", func() {
 		}),
 		Entry("a missing passphrase file", "no such file", func() []string {
 			return []string{"--root-key-passphrase-file", filepath.Join(outDir, "missing")}
+		}),
+		Entry("the passphrase in place of its file", "no such file", func() []string {
+			return []string{"--root-key-passphrase-file", "secret"}
 		}),
 		Entry("an empty passphrase file name", "no such file", func() []string {
 			return []string{"--root-key-passphrase-file", ""}
